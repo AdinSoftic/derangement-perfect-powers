@@ -1,0 +1,107 @@
+/-! ## The table up to `2 ^ 20`, checked by Lean itself
+
+Let `N = 2 ^ e`.  A prime `p ≤ N` with `p ∣ 1! + ⋯ + (p-1)!` divides `N!`, and it divides
+`1! + ⋯ + (N-1)!`, because `j!` is divisible by `p` for `j ≥ p`.  So `p` divides the greatest
+common divisor of these two numbers.  For `N = 2 ^ 20` the Lean kernel computes both numbers
+(5.9 million decimal digits each) by a product tree and finds the greatest common divisor
+`99 = 3 ^ 2 * 11`.  So `p` is 3 or 11.
+
+The same certificate, with `N = 2 ^ 18`, is used in the public repository of the Left to Solve
+project, in the proof of step `R1.H3.R4.H3.R2.H1` of this problem (survexman, 24 Dec 2026). -/
+
+/-- `factorialBlock n e` is the pair
+`((n+1)(n+2)⋯(n+2^e), ∑_{j < 2^e} (n+1)(n+2)⋯(n+j))`, computed from the two halves of the
+block of `2 ^ e` consecutive numbers after `n`. -/
+def factorialBlock (n : ℕ) : ℕ → ℕ × ℕ
+  | 0 => (n + 1, 1)
+  | e + 1 =>
+    let left := factorialBlock n e
+    let right := factorialBlock (n + 2 ^ e) e
+    (left.1 * right.1, left.2 + left.1 * right.2)
+
+theorem factorialBlock_eq (e n : ℕ) :
+    factorialBlock n e =
+      ((n + 1).ascFactorial (2 ^ e), ∑ j ∈ Finset.range (2 ^ e), (n + 1).ascFactorial j) := by
+  induction e generalizing n with
+  | zero => simp [factorialBlock, Nat.ascFactorial]
+  | succ e ih =>
+    have hlen : 2 ^ (e + 1) = 2 ^ e + 2 ^ e := by rw [pow_succ, Nat.mul_two]
+    have hprod (j : ℕ) :
+        (n + 1).ascFactorial (2 ^ e) * (n + 2 ^ e + 1).ascFactorial j =
+          (n + 1).ascFactorial (2 ^ e + j) := by
+      rw [show n + 2 ^ e + 1 = n + 1 + 2 ^ e by omega, Nat.ascFactorial_mul_ascFactorial]
+    rw [factorialBlock, ih n, ih (n + 2 ^ e)]
+    rw [hlen, Finset.sum_range_add, Finset.mul_sum]
+    simp_rw [hprod]
+
+/-- For `n = 0` the pair is `((2^e)!, 0! + 1! + ⋯ + (2^e - 1)!)`. -/
+theorem factorialBlock_zero (e : ℕ) :
+    factorialBlock 0 e = ((2 ^ e).factorial, ∑ j ∈ Finset.range (2 ^ e), j.factorial) := by
+  rw [factorialBlock_eq, Nat.zero_add]
+  simp only [Nat.one_ascFactorial]
+
+/-- A prime `p ≤ 2 ^ e` with `p ∣ 1! + ⋯ + (p-1)!` divides
+`gcd((2^e)!, 1! + ⋯ + (2^e - 1)!)`. -/
+theorem dvd_block_gcd {p e : ℕ} (hp : p.Prime) (hle : p ≤ 2 ^ e) (hF : DvdFactorialSum p) :
+    p ∣ (factorialBlock 0 e).1.gcd ((factorialBlock 0 e).2 - 1) := by
+  rw [factorialBlock_zero]
+  refine Nat.dvd_gcd (Nat.dvd_factorial hp.pos hle) ?_
+  have hsplit : ∑ j ∈ Finset.range (2 ^ e), j.factorial =
+      1 + ∑ j ∈ Finset.Ico 1 (2 ^ e), j.factorial := by
+    rw [Finset.range_eq_Ico, Finset.sum_eq_sum_Ico_succ_bot (by positivity)]
+    simp
+  have hcons : ∑ j ∈ Finset.Ico 1 (2 ^ e), j.factorial =
+      ∑ j ∈ Finset.Ico 1 p, j.factorial + ∑ j ∈ Finset.Ico p (2 ^ e), j.factorial :=
+    (Finset.sum_Ico_consecutive _ hp.one_lt.le hle).symm
+  have htail : p ∣ ∑ j ∈ Finset.Ico p (2 ^ e), j.factorial :=
+    Finset.dvd_sum fun j hj => Nat.dvd_factorial hp.pos (Finset.mem_Ico.mp hj).1
+  rw [hsplit, Nat.add_sub_cancel_left, hcons]
+  exact Nat.dvd_add hF htail
+
+/-- If the greatest common divisor is 99, the table holds up to `2 ^ e`. -/
+theorem tableUpTo_of_block_gcd {e : ℕ}
+    (h : (factorialBlock 0 e).1.gcd ((factorialBlock 0 e).2 - 1) = 99) : TableUpTo (2 ^ e) := by
+  intro p hp hle hF
+  have hdvd := dvd_block_gcd hp hle hF
+  rw [h] at hdvd
+  rcases hp.dvd_mul.mp (show p ∣ 3 ^ 2 * 11 from hdvd) with h3 | h11
+  · exact Or.inl ((Nat.prime_dvd_prime_iff_eq hp Nat.prime_three).mp (hp.dvd_of_dvd_pow h3))
+  · exact Or.inr ((Nat.prime_dvd_prime_iff_eq hp (by norm_num)).mp h11)
+
+/-- The pair `factorialBlock n 4` for the sixteen numbers `n + 1, …, n + 16`, written out, so
+that the kernel evaluates it by plain arithmetic. -/
+def leafBlock (n : ℕ) : ℕ × ℕ :=
+  ((n + 1) * (n + 2) * (n + 3) * (n + 4) * (n + 5) * (n + 6) * (n + 7) * (n + 8) * (n + 9) *
+      (n + 10) * (n + 11) * (n + 12) * (n + 13) * (n + 14) * (n + 15) * (n + 16),
+    1 + (n + 1) * (1 + (n + 2) * (1 + (n + 3) * (1 + (n + 4) * (1 + (n + 5) * (1 + (n + 6) *
+      (1 + (n + 7) * (1 + (n + 8) * (1 + (n + 9) * (1 + (n + 10) * (1 + (n + 11) * (1 + (n + 12) *
+      (1 + (n + 13) * (1 + (n + 14) * (1 + (n + 15))))))))))))))))
+
+theorem leafBlock_eq (n : ℕ) : leafBlock n = factorialBlock n 4 := by
+  simp only [leafBlock, factorialBlock, Prod.mk.injEq]
+  constructor <;> ring
+
+/-- The pair `factorialBlock n (e + 4)`, computed with leaves of sixteen numbers. -/
+def fastBlock (n : ℕ) : ℕ → ℕ × ℕ
+  | 0 => leafBlock n
+  | e + 1 =>
+    let left := fastBlock n e
+    let right := fastBlock (n + 2 ^ (e + 4)) e
+    (left.1 * right.1, left.2 + left.1 * right.2)
+
+theorem fastBlock_eq (e n : ℕ) : fastBlock n e = factorialBlock n (e + 4) := by
+  induction e generalizing n with
+  | zero => exact leafBlock_eq n
+  | succ e ih => simp only [fastBlock, factorialBlock, ih]
+
+/-- The kernel computation: `gcd((2^20)!, 1! + 2! + ⋯ + (2^20 - 1)!) = 99`. -/
+theorem block_gcd_twenty : (fastBlock 0 16).1.gcd ((fastBlock 0 16).2 - 1) = 99 := by
+  decide +kernel
+
+/-- 3 and 11 are the only primes `p ≤ 2 ^ 20 = 1048576` with `p ∣ 1! + ⋯ + (p-1)!`. -/
+theorem tableUpTo_two_pow_twenty : TableUpTo (2 ^ 20) := by
+  have h := block_gcd_twenty
+  rw [fastBlock_eq] at h
+  have hT : TableUpTo (2 ^ (16 + 4)) := tableUpTo_of_block_gcd h
+  exact hT
+

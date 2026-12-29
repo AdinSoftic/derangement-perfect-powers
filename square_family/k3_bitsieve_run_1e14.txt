@@ -1,0 +1,8 @@
+V=100000000000000 bit primes 5..107, then up to 673
+SURVIVOR v=1
+passed_first_26_primes=64256749
+done V=100000000000000 survivors=1
+
+real	30m32.666s
+user	214m52.777s
+sys	0m13.467s

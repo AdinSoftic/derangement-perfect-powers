@@ -1,0 +1,230 @@
+/-! ## Searches checked by Lean itself
+
+The residue of `D(n)` modulo a prime `q` is computed from `n mod q` by the recurrence of `S`.
+If this residue is not zero and its `(q-1)/k`-th power is not 1 modulo `q`, then `D(n)` is not
+a `k`-th power.  The functions below are evaluated by the Lean kernel (`decide +kernel`); no
+external program enters.
+
+Searches of this kind, checked by the Lean kernel, exist already in the Left to Solve proof
+tree of this problem: the proof of its step `R1.H1` (all `n ≤ 10000`, with certificates of the
+kind used in `small_range` below), the reduction `R1.H2.R1.H3.R2` by ryouiki (the squares
+`n = 3 v ^ 2 + 1 ≤ 2 ^ 40` with `n ≡ 31, 38 (mod 121)`), and the step `R3.H3.R1.H1`
+(reduction by para1lel, proof by chrisneeley: odd prime exponents `k` with `2 ^ k ≤ n`,
+`10000 < n ≤ 10 ^ 6`).  The code below is written again from Mathlib alone.  It covers the
+indices `n = 3 * v ^ 2 + 1` and `n = 3 ^ r * 11 ^ s * b ^ k + 1` up to `2 ^ 80`, and every
+`4 < n ≤ 2 ^ 40 + 1` for the exponents that have a prime factor `≤ 37`. -/
+
+/-- `sres q m` is the residue of `S(m)` modulo `q`, a natural number below `q`, computed with
+the recurrence `S(m+1) = 1 - (m+1) * S(m)`. -/
+def sres (q : ℕ) : ℕ → ℕ
+  | 0 => 1 % q
+  | m + 1 => (1 + (q - 1) * ((m + 1) * sres q m)) % q
+
+theorem sres_lt {q : ℕ} (hq : 0 < q) (m : ℕ) : sres q m < q := by
+  cases m with
+  | zero => exact Nat.mod_lt _ hq
+  | succ m => exact Nat.mod_lt _ hq
+
+theorem sres_cast {q : ℕ} (hq : 0 < q) (m : ℕ) : (sres q m : ZMod q) = signedMod q m := by
+  have hq1 : ((q - 1 : ℕ) : ZMod q) = -1 := by
+    have h : ((q - 1 : ℕ) : ZMod q) + 1 = 0 := by
+      calc
+        ((q - 1 : ℕ) : ZMod q) + 1 = ((q - 1 + 1 : ℕ) : ZMod q) := by simp
+        _ = 0 := by rw [show q - 1 + 1 = q by omega, ZMod.natCast_self]
+    linear_combination h
+  induction m with
+  | zero => rw [sres, ZMod.natCast_mod, Nat.cast_one, signedMod_zero]
+  | succ m ih =>
+    rw [sres, ZMod.natCast_mod, signedMod_succ, ← ih]
+    push_cast
+    rw [hq1]
+    ring
+
+/-- `q ∣ D(n)` if and only if the computed residue is zero. -/
+theorem sres_eq_zero_iff {q : ℕ} (hq : 0 < q) (n : ℕ) :
+    sres q n = 0 ↔ q ∣ numDerangements n := by
+  rw [← ZMod.natCast_eq_zero_iff (numDerangements n) q, cast_numDerangements, ← sres_cast hq]
+  constructor
+  · intro h
+    rw [h, Nat.cast_zero, mul_zero]
+  · intro h
+    have h' : ((sres q n : ℕ) : ZMod q) = 0 := by
+      rcases neg_one_pow_eq_or (R := ZMod q) n with h1 | h1 <;> rw [h1] at h <;> simpa using h
+    exact Nat.eq_zero_of_dvd_of_lt ((ZMod.natCast_eq_zero_iff _ _).mp h') (sres_lt hq n)
+
+/-- The test on a residue `c`: it is not zero and `c ^ ((q-1)/k)` is not 1 modulo `q`. -/
+def exclRes (k q : ℕ) : ℕ → Bool
+  | 0 => false
+  | c + 1 => (c + 1) ^ ((q - 1) / k) % q != 1
+
+theorem exclRes_spec {k q c : ℕ} (h : exclRes k q c = true) :
+    c ≠ 0 ∧ c ^ ((q - 1) / k) % q ≠ 1 := by
+  cases c with
+  | zero => simp [exclRes] at h
+  | succ c => exact ⟨Nat.succ_ne_zero c, by simpa [exclRes] using h⟩
+
+/-- `excl k q n`: the modulus `q` shows that `D(n)` is not a `k`-th power.  The conditions are
+`k ∣ q - 1`, `n * ((q-1)/k)` even (so that the sign `(-1)^n` does not matter), and the test
+`exclRes` on the residue of `S(n)`. -/
+def excl (k q n : ℕ) : Bool :=
+  (q - 1) % k == 0 && (n * ((q - 1) / k)) % 2 == 0 && exclRes k q (sres q (n % q))
+
+theorem not_pow_of_excl {k q n : ℕ} (hq : q.Prime) (h : excl k q n = true) (a : ℕ) :
+    numDerangements n ≠ a ^ k := by
+  have := Fact.mk hq
+  simp only [excl, Bool.and_eq_true, beq_iff_eq] at h
+  obtain ⟨⟨hk, heven⟩, hres⟩ := h
+  obtain ⟨hc0, hpow⟩ := exclRes_spec hres
+  intro hD
+  have hke : k * ((q - 1) / k) = q - 1 := Nat.mul_div_cancel' (Nat.dvd_of_mod_eq_zero hk)
+  have hk0 : k ≠ 0 := by
+    rintro rfl
+    have := hq.two_le
+    omega
+  have hcast : (a : ZMod q) ^ k = (-1) ^ n * (sres q (n % q) : ZMod q) := by
+    have h1 := cast_numDerangements q n
+    rw [hD] at h1
+    have h2 : signedMod q n = signedMod q (n % q) := by
+      conv_lhs => rw [← Nat.mod_add_div n q]
+      exact signedMod_add_mul hq.pos _ _
+    rw [h2, ← sres_cast hq.pos] at h1
+    push_cast at h1
+    exact h1
+  have hcne : (sres q (n % q) : ZMod q) ≠ 0 := by
+    intro h0
+    exact hc0 (Nat.eq_zero_of_dvd_of_lt ((ZMod.natCast_eq_zero_iff _ _).mp h0)
+      (sres_lt hq.pos _))
+  have ha : (a : ZMod q) ≠ 0 := by
+    intro h0
+    rw [h0, zero_pow hk0] at hcast
+    rcases neg_one_pow_eq_or (R := ZMod q) n with h1 | h1 <;> rw [h1] at hcast <;>
+      exact hcne (by simpa using hcast.symm)
+  have hfermat : (a : ZMod q) ^ (q - 1) = 1 := ZMod.pow_card_sub_one_eq_one ha
+  have hone : (sres q (n % q) : ZMod q) ^ ((q - 1) / k) = 1 := by
+    have h3 : ((a : ZMod q) ^ k) ^ ((q - 1) / k) = 1 := by rw [← pow_mul, hke, hfermat]
+    rw [hcast, mul_pow, ← pow_mul, (Nat.even_iff.mpr heven).neg_one_pow, one_mul] at h3
+    exact h3
+  have hnat : ((sres q (n % q) ^ ((q - 1) / k) : ℕ) : ZMod q) = ((1 : ℕ) : ZMod q) := by
+    push_cast
+    exact hone
+  have hmod := (ZMod.natCast_eq_natCast_iff' _ _ _).mp hnat
+  rw [Nat.mod_eq_of_lt hq.one_lt] at hmod
+  exact hpow hmod
+
+/-- One of the moduli in the list `W` shows that `D(n)` is not a `k`-th power. -/
+def exclAny (k : ℕ) (W : List ℕ) (n : ℕ) : Bool := W.any fun q => excl k q n
+
+theorem not_pow_of_exclAny {k : ℕ} {W : List ℕ} (hW : ∀ q ∈ W, q.Prime) {n : ℕ}
+    (h : exclAny k W n = true) (a : ℕ) : numDerangements n ≠ a ^ k := by
+  obtain ⟨q, hqW, hq⟩ := List.any_eq_true.mp h
+  exact not_pow_of_excl (hW q hqW) hq a
+
+/-- `allBelow f m`: `f i` holds for all `i < m`. -/
+def allBelow (f : ℕ → Bool) : ℕ → Bool
+  | 0 => true
+  | m + 1 => f m && allBelow f m
+
+theorem allBelow_spec {f : ℕ → Bool} : ∀ {m : ℕ}, allBelow f m = true → ∀ i < m, f i = true
+  | 0, _, i, hi => absurd hi (Nat.not_lt_zero i)
+  | m + 1, h, i, hi => by
+    rw [allBelow, Bool.and_eq_true] at h
+    rcases Nat.lt_succ_iff_lt_or_eq.mp hi with hlt | rfl
+    · exact allBelow_spec h.2 i hlt
+    · exact h.1
+
+/-- `withVal m f = f m`; written so that the kernel evaluates `m` to a numeral first. -/
+def withVal (m : ℕ) (f : ℕ → Bool) : Bool :=
+  match m with
+  | 0 => f 0
+  | j + 1 => f (j + 1)
+
+theorem withVal_eq (m : ℕ) (f : ℕ → Bool) : withVal m f = f m := by
+  cases m <;> rfl
+
+/-! ### Indices `4 < n ≤ 100`
+
+For each such `n` the list `smallData` names a prime `p` and its exact exponent `v` in `D(n)`.
+In 93 cases `v = 1`, which already excludes every exponent `k ≥ 2`.  In the other three cases
+(`n = 45, 65, 76`) every divisor `k ≥ 2` of `v` is excluded by a modulus from `Wsmall`. -/
+
+/-- `p ^ v` divides `D(n)` exactly, `v ≥ 1`, and every `l ≥ 2` dividing `v` is excluded as an
+exponent by a modulus from `W`. -/
+def smallCert (n p v : ℕ) (W : List ℕ) : Bool :=
+  v != 0 && sres (p ^ v) n == 0 && sres (p ^ (v + 1)) n != 0 &&
+    allBelow (fun l => decide (l < 2) || v % l != 0 || exclAny l W n) (v + 1)
+
+theorem not_pow_of_smallCert {n p v : ℕ} {W : List ℕ} (hp : p.Prime) (hW : ∀ q ∈ W, q.Prime)
+    (h : smallCert n p v W = true) {a k : ℕ} (hk : 2 ≤ k) : numDerangements n ≠ a ^ k := by
+  simp only [smallCert, Bool.and_eq_true, bne_iff_ne, ne_eq, beq_iff_eq] at h
+  obtain ⟨⟨⟨hv0, hdvd⟩, hndvd⟩, hall⟩ := h
+  intro hD
+  have hpv : p ^ v ∣ numDerangements n := (sres_eq_zero_iff (pow_pos hp.pos _) n).mp hdvd
+  have hpv1 : ¬ p ^ (v + 1) ∣ numDerangements n := fun hd =>
+    hndvd ((sres_eq_zero_iff (pow_pos hp.pos _) n).mpr hd)
+  have hD0 : numDerangements n ≠ 0 := fun h0 => hpv1 (h0 ▸ dvd_zero _)
+  have hle : v ≤ (numDerangements n).factorization p :=
+    (hp.pow_dvd_iff_le_factorization hD0).mp hpv
+  have hlt : ¬ v + 1 ≤ (numDerangements n).factorization p := fun hh =>
+    hpv1 ((hp.pow_dvd_iff_le_factorization hD0).mpr hh)
+  have hfac : (numDerangements n).factorization p = k * a.factorization p := by
+    rw [hD, Nat.factorization_pow]
+    rfl
+  have hkv : k ∣ v := ⟨a.factorization p, by omega⟩
+  have hkle : k ≤ v := Nat.le_of_dvd (Nat.pos_of_ne_zero hv0) hkv
+  have hk' := allBelow_spec hall k (by omega)
+  simp only [Bool.or_eq_true, decide_eq_true_eq, bne_iff_ne, ne_eq] at hk'
+  rcases hk' with (hlt2 | hmod) | hex
+  · omega
+  · exact hmod (Nat.mod_eq_zero_of_dvd hkv)
+  · exact not_pow_of_exclAny hW hex a hD
+
+/-- The certificates `(p, v)` for `n = 5, 6, ..., 100`, in this order. -/
+def smallData : List (ℕ × ℕ) := [
+  (11, 1), (5, 1), (2, 1), (7, 1), (11, 1), (16481, 1), (2, 1), (1456321, 1), (457, 1), (13, 1),
+  (2, 1), (5, 1), (17713, 1), (17, 1), (2, 1), (11, 1), (5, 1), (7, 1), (2, 1), (23, 1),
+  (109, 1), (37, 1), (2, 1), (31, 1), (7, 1), (29, 1), (2, 1), (31, 1), (97, 1), (13, 1), (2, 1),
+  (5, 1), (41, 1), (37, 1), (2, 1), (13, 1), (5, 1), (11, 1), (2, 1), (43, 1), (2, 2), (5, 1),
+  (2, 1), (47, 1), (11, 1), (41, 1), (2, 1), (17, 1), (11, 1), (53, 1), (2, 1), (5, 1), (7, 1),
+  (19, 1), (2, 1), (11, 1), (5, 1), (61, 1), (2, 1), (7, 1), (2, 6), (5, 1), (2, 1), (67, 1),
+  (17, 1), (23, 1), (2, 1), (71, 1), (13, 1), (73, 1), (2, 1), (3, 2), (19, 1), (7, 1), (2, 1),
+  (79, 1), (5, 1), (11, 1), (2, 1), (83, 1), (7, 1), (5, 1), (2, 1), (29, 1), (1033, 1), (31, 1),
+  (2, 1), (7, 1), (11, 1), (31, 1), (2, 1), (5, 1), (11, 1), (97, 1), (2, 1), (37, 1)]
+
+theorem smallData_prime : ∀ x ∈ smallData, x.1.Prime := by
+  norm_num [smallData]
+
+def Wsmall : List ℕ := [7, 13, 17, 19, 73]
+
+theorem Wsmall_prime : ∀ q ∈ Wsmall, q.Prime := by
+  norm_num [Wsmall]
+
+/-- `smallCert` for the indices `n, n + 1, ...` and the entries of the list, in order. -/
+def smallLoop (W : List ℕ) : List (ℕ × ℕ) → ℕ → Bool
+  | [], _ => true
+  | (p, v) :: t, n => smallCert n p v W && smallLoop W t (n + 1)
+
+theorem smallLoop_sound {W : List ℕ} (hW : ∀ q ∈ W, q.Prime) :
+    ∀ (L : List (ℕ × ℕ)) (n0 : ℕ), (∀ x ∈ L, x.1.Prime) → smallLoop W L n0 = true →
+      ∀ n, n0 ≤ n → n < n0 + L.length → ∀ a k : ℕ, 2 ≤ k → numDerangements n ≠ a ^ k
+  | [], n0, _, _, n, h1, h2 => by
+    simp only [List.length_nil, add_zero] at h2
+    omega
+  | (p, v) :: t, n0, hP, h, n, h1, h2 => by
+    rw [smallLoop, Bool.and_eq_true] at h
+    intro a k hk
+    rcases Nat.eq_or_lt_of_le h1 with rfl | hlt
+    · exact not_pow_of_smallCert (hP (p, v) List.mem_cons_self) hW h.1 hk
+    · refine smallLoop_sound hW t (n0 + 1) (fun x hx => hP x (List.mem_cons_of_mem _ hx)) h.2 n
+        hlt ?_ a k hk
+      simp only [List.length_cons] at h2
+      omega
+
+theorem smallLoop_ok : smallLoop Wsmall smallData 5 = true := by decide +kernel
+
+/-- **`D(n)` is not a perfect power for `4 < n ≤ 100`.**  No hypothesis. -/
+theorem small_range {n a k : ℕ} (hn : 4 < n) (hn100 : n ≤ 100) (hk : 2 ≤ k) :
+    numDerangements n ≠ a ^ k := by
+  have hlen : smallData.length = 96 := by decide
+  exact smallLoop_sound Wsmall_prime smallData 5 smallData_prime smallLoop_ok n (by omega)
+    (by omega) a k hk
+

@@ -1,0 +1,14 @@
+start 2026-12-26T23:57:19Z
+exponent k=2  X=10000000000000000000000000000  primes 3..547 (100 primes, the first 26 word-parallel)
+SURVIVOR k=2 r=0 s=0 b=1
+family k=2 r=0 s=0  b<=99999999999999  passed_first_26=68452983  survivors=1
+family k=2 r=0 s=1  b<=30151134457776  passed_first_26=12349723  survivors=0
+SURVIVOR k=2 r=1 s=0 b=1
+family k=2 r=1 s=0  b<=57735026918962  passed_first_26=168941032  survivors=1
+family k=2 r=1 s=1  b<=17407765595569  passed_first_26=7474663  survivors=0
+done k=2 X=10000000000000000000000000000 candidates=205293926972306 passed_first_26=257218401 survivors=2
+
+real	124m30.075s
+user	1201m49.397s
+sys	0m5.751s
+end 2026-12-27T02:01:49Z

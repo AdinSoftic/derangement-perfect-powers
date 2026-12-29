@@ -1,0 +1,157 @@
+/-! ## Results -/
+
+/-- Assume the table up to `B`: 3 and 11 are the only primes `p ≤ B` with
+`p ∣ 1! + ⋯ + (p-1)!`.  If `4 < n ≤ 2 ^ 80` and `D(n) = a ^ k` with `k ≥ 2`, then `n - 1` is
+divisible by a prime `p > B` with `p ∣ 1! + ⋯ + (p-1)!`.  The searches that the proof needs are
+`squareSearch_lean` and `oddSearch_lean`, both checked by the Lean kernel in this file. -/
+theorem perfect_power_requires_large_prime_of_table {B n a k : ℕ} (hB : TableUpTo B)
+    (hn : 4 < n) (hnX : n ≤ 2 ^ 80) (hk : 2 ≤ k) (h : numDerangements n = a ^ k) :
+    ∃ p : ℕ, p.Prime ∧ B < p ∧ p ∣ n - 1 ∧ DvdFactorialSum p := by
+  by_cases h100 : n ≤ 100
+  · exact absurd h (small_range hn h100 hk)
+  -- pass to a prime exponent `q ∣ k`
+  obtain ⟨q, hqp, c, rfl⟩ := Nat.exists_prime_and_dvd (by omega : k ≠ 1)
+  have h' : numDerangements n = (a ^ c) ^ q := by rw [h, ← pow_mul, mul_comm]
+  by_cases hq2 : q = 2
+  · subst hq2
+    exact square_requires_large_prime hB squareSearch_lean hn (le_trans hnX (by norm_num)) h'
+  by_cases hle : q ≤ 79
+  · rcases eq_pow_reduction hB (by omega) hqp.pos h' with hp | ⟨r, s, b, hr, hs, hnb⟩
+    · exact hp
+    · exfalso
+      subst hnb
+      have := oddSearch_lean hqp hq2 hle hr hs hnX h'
+      omega
+  · have hq81 : 81 ≤ q := by
+      by_contra hlt
+      have h80 : q = 80 := by omega
+      rw [h80] at hqp
+      norm_num at hqp
+    have hpow : 2 ^ 81 ≤ 2 ^ q := Nat.pow_le_pow_right (by decide) hq81
+    exact large_exponent_reduction hB (by omega)
+      (lt_of_lt_of_le (lt_of_le_of_lt hnX (by norm_num)) hpow) h'
+
+/-- Assume the table up to some `B < 2 ^ 80`: 3 and 11 are the only primes `p ≤ B` with
+`p ∣ 1! + ⋯ + (p-1)!`.  Then `D(n)` is not a perfect power for `4 < n ≤ B + 1`. -/
+theorem not_perfect_power_of_table {B : ℕ} (hB : TableUpTo B) (hB80 : B < 2 ^ 80) {n a k : ℕ}
+    (hn : 4 < n) (hnB : n ≤ B + 1) (hk : 2 ≤ k) : numDerangements n ≠ a ^ k := by
+  intro h
+  obtain ⟨p, _, hBp, hpd, _⟩ :=
+    perfect_power_requires_large_prime_of_table hB hn (by omega) hk h
+  have := Nat.le_of_dvd (by omega) hpd
+  omega
+
+/-- The same in the form of the conjecture: if `2 < n ≤ B + 1` and `D(n) = a ^ k` with
+`k ≥ 2`, then `n = 4`.  (And `D(4) = 3 ^ 2`.) -/
+theorem eq_four_of_table {B : ℕ} (hB : TableUpTo B) (hB80 : B < 2 ^ 80) {n a k : ℕ}
+    (hn : 2 < n) (hnB : n ≤ B + 1) (hk : 2 ≤ k) (h : numDerangements n = a ^ k) : n = 4 := by
+  by_contra hne
+  rcases Nat.lt_or_ge 4 n with h4 | h4
+  · exact not_perfect_power_of_table hB hB80 h4 hnB hk h
+  · have h3 : n = 3 := by omega
+    subst h3
+    have hD : numDerangements 3 = 2 := by decide
+    rw [hD] at h
+    rcases Nat.lt_or_ge a 2 with ha | ha
+    · interval_cases a
+      · rw [zero_pow (by omega)] at h
+        omega
+      · rw [one_pow] at h
+        omega
+    · have h4' : 2 ^ 2 ≤ a ^ k :=
+        (Nat.pow_le_pow_left ha 2).trans (Nat.pow_le_pow_right (by omega) hk)
+      omega
+
+example : numDerangements 4 = 3 ^ 2 := by decide
+
+/-- **Theorem 1.**  No hypothesis: `D(n)` is not a perfect power for
+`4 < n ≤ 2 ^ 20 + 1 = 1048577`. -/
+theorem not_perfect_power_le_two_pow_twenty {n a k : ℕ} (hn : 4 < n) (hnX : n ≤ 2 ^ 20 + 1)
+    (hk : 2 ≤ k) : numDerangements n ≠ a ^ k :=
+  not_perfect_power_of_table tableUpTo_two_pow_twenty (by norm_num) hn hnX hk
+
+/-- Theorem 1 in the form of the conjecture: if `2 < n ≤ 2 ^ 20 + 1` and `D(n) = a ^ k` with
+`k ≥ 2`, then `n = 4`. -/
+theorem eq_four_of_perfect_power_le_two_pow_twenty {n a k : ℕ} (hn : 2 < n)
+    (hnX : n ≤ 2 ^ 20 + 1) (hk : 2 ≤ k) (h : numDerangements n = a ^ k) : n = 4 :=
+  eq_four_of_table tableUpTo_two_pow_twenty (by norm_num) hn hnX hk h
+
+/-- **Theorem 2.**  Assume only the table: 3 and 11 are the only primes `p ≤ 2 ^ 40` with
+`p ∣ 1! + ⋯ + (p-1)!`.  Then `D(n)` is not a perfect power for `4 < n ≤ 2 ^ 40 + 1`. -/
+theorem not_perfect_power_le_two_pow_forty (hB : TableUpTo (2 ^ 40)) {n a k : ℕ} (hn : 4 < n)
+    (hnX : n ≤ 2 ^ 40 + 1) (hk : 2 ≤ k) : numDerangements n ≠ a ^ k :=
+  not_perfect_power_of_table hB (by norm_num) hn hnX hk
+
+/-- Theorem 2 in the form of the conjecture: under the same hypothesis, if `2 < n ≤ 2 ^ 40 + 1`
+and `D(n) = a ^ k` with `k ≥ 2`, then `n = 4`. -/
+theorem eq_four_of_perfect_power (hB : TableUpTo (2 ^ 40)) {n a k : ℕ} (hn : 2 < n)
+    (hnX : n ≤ 2 ^ 40 + 1) (hk : 2 ≤ k) (h : numDerangements n = a ^ k) : n = 4 :=
+  eq_four_of_table hB (by norm_num) hn hnX hk h
+
+/-- **Theorem 4.**  No hypothesis: if `4 < n ≤ 2 ^ 80` and `D(n) = a ^ k` with `k ≥ 2`, then
+`n - 1` is divisible by a prime `p > 2 ^ 20` with `p ∣ 1! + ⋯ + (p-1)!`.  No such prime is
+known. -/
+theorem perfect_power_requires_new_prime {n a k : ℕ} (hn : 4 < n) (hnX : n ≤ 2 ^ 80)
+    (hk : 2 ≤ k) (h : numDerangements n = a ^ k) :
+    ∃ p : ℕ, p.Prime ∧ 2 ^ 20 < p ∧ p ∣ n - 1 ∧ DvdFactorialSum p :=
+  perfect_power_requires_large_prime_of_table tableUpTo_two_pow_twenty hn hnX hk h
+
+/-- Theorem 4 with the table up to `2 ^ 40` as the only hypothesis: the prime is above
+`2 ^ 40`. -/
+theorem perfect_power_requires_prime_above_two_pow_forty (hB : TableUpTo (2 ^ 40)) {n a k : ℕ}
+    (hn : 4 < n) (hnX : n ≤ 2 ^ 80) (hk : 2 ≤ k) (h : numDerangements n = a ^ k) :
+    ∃ p : ℕ, p.Prime ∧ 2 ^ 40 < p ∧ p ∣ n - 1 ∧ DvdFactorialSum p :=
+  perfect_power_requires_large_prime_of_table hB hn hnX hk h
+
+/-- **Theorem 5.**  No hypothesis: for `4 < n ≤ 2 ^ 40 + 1` the number `D(n)` is not a `k`-th
+power for any `k` that has a prime factor `q ≤ 37`; so it is not a square, not a cube, and so
+on. -/
+theorem not_pow_of_small_prime_factor {n a k q : ℕ} (hq : q.Prime) (hq37 : q ≤ 37) (hqk : q ∣ k)
+    (hn : 4 < n) (hnX : n ≤ 2 ^ 40 + 1) : numDerangements n ≠ a ^ k := by
+  obtain ⟨c, rfl⟩ := hqk
+  intro h
+  exact not_prime_pow_le_two_pow_forty hq hq37 hn hnX (a := a ^ c) (by rw [h, pow_mul'])
+
+/-! ### Beyond `2 ^ 80`: what a longer search gives
+
+`FamilySearch K X` is the exact statement that the search program `family_sieve.c` tests:
+for every prime exponent `k ≤ K` and all `r, s < k`, no index `n = 3 ^ r * 11 ^ s * b ^ k + 1`
+with `4 < n ≤ X` gives a `k`-th power.  It is a hypothesis here, like `TableUpTo`.  Up to
+`X = 2 ^ 80` it is not needed: there the searches of this file do the same work (Theorem 4). -/
+
+/-- For every prime `k ≤ K` and all `r, s < k`: if `n = 3 ^ r * 11 ^ s * b ^ k + 1 ≤ X` and
+`D(n)` is a `k`-th power, then `n ≤ 4`. -/
+def FamilySearch (K X : ℕ) : Prop :=
+  ∀ k r s b a : ℕ, k.Prime → k ≤ K → r < k → s < k → 3 ^ r * 11 ^ s * b ^ k + 1 ≤ X →
+    numDerangements (3 ^ r * 11 ^ s * b ^ k + 1) = a ^ k → 3 ^ r * 11 ^ s * b ^ k + 1 ≤ 4
+
+/-- Assume the table up to `B` and the search for prime exponents up to `K` and indices up to
+`X < 2 ^ (K + 1)`.  If `4 < n ≤ X` and `D(n) = a ^ k` with `k ≥ 2`, then `n - 1` is divisible
+by a prime `p > B` with `p ∣ 1! + ⋯ + (p-1)!`. -/
+theorem perfect_power_requires_large_prime {B K X n a k : ℕ} (hB : TableUpTo B)
+    (hC : FamilySearch K X) (hKX : X < 2 ^ (K + 1)) (hn : 4 < n) (hnX : n ≤ X) (hk : 2 ≤ k)
+    (h : numDerangements n = a ^ k) :
+    ∃ p : ℕ, p.Prime ∧ B < p ∧ p ∣ n - 1 ∧ DvdFactorialSum p := by
+  by_cases h100 : n ≤ 100
+  · exact absurd h (small_range hn h100 hk)
+  -- pass to a prime exponent `q ∣ k`
+  obtain ⟨q, hqp, c, rfl⟩ := Nat.exists_prime_and_dvd (by omega : k ≠ 1)
+  have h' : numDerangements n = (a ^ c) ^ q := by rw [h, ← pow_mul, mul_comm]
+  by_cases hle : q ≤ K
+  · rcases eq_pow_reduction hB (by omega) hqp.pos h' with hp | ⟨r, s, b, hr, hs, hnb⟩
+    · exact hp
+    · exfalso
+      subst hnb
+      have h4 := hC q r s b (a ^ c) hqp hle hr hs hnX h'
+      omega
+  · have hpow : 2 ^ (K + 1) ≤ 2 ^ q := Nat.pow_le_pow_right (by decide) (by omega)
+    exact large_exponent_reduction hB (by omega) (by omega) h'
+
+/-- **Theorem 3.**  Assume the table up to `2 ^ 40` and the search for prime exponents up to 97
+and indices up to `10 ^ 28`.  If `4 < n ≤ 10 ^ 28` and `D(n) = a ^ k` with `k ≥ 2`, then `n - 1`
+is divisible by a prime `p > 2 ^ 40` with `p ∣ 1! + ⋯ + (p-1)!`. -/
+theorem main_statement (hB : TableUpTo (2 ^ 40)) (hC : FamilySearch 97 (10 ^ 28))
+    {n a k : ℕ} (hn : 4 < n) (hnX : n ≤ 10 ^ 28) (hk : 2 ≤ k)
+    (h : numDerangements n = a ^ k) :
+    ∃ p : ℕ, p.Prime ∧ 2 ^ 40 < p ∧ p ∣ n - 1 ∧ DvdFactorialSum p :=
+  perfect_power_requires_large_prime hB hC (by norm_num) hn hnX hk h

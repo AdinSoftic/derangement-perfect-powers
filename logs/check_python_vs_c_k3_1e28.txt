@@ -1,0 +1,8 @@
+start 2026-12-27T00:22:00Z
+recount k=3 X=10000000000000000000000000000: 9 families, 7737112810 candidates, passed first 16: 29678, survivors [(3, 0, 0, 1)]: equal to the C program
+
+real	13m3.716s
+user	75m20.449s
+sys	0m1.213s
+exit 0
+end 2026-12-27T00:35:04Z

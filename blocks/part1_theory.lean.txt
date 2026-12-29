@@ -1,0 +1,661 @@
+
+/-! ## The signed sequence `S(n) = (-1)^n D(n)` and its residues -/
+
+/-- `signedD n = (-1) ^ n * D(n)`; it satisfies `S(0) = 1`, `S(n+1) = 1 - (n+1) * S(n)`. -/
+def signedD : ℕ → ℤ
+  | 0 => 1
+  | n + 1 => 1 - ((n : ℤ) + 1) * signedD n
+
+theorem signedD_eq (n : ℕ) : signedD n = (-1 : ℤ) ^ n * (numDerangements n : ℤ) := by
+  induction n with
+  | zero => rfl
+  | succ n ih =>
+    rw [signedD, ih, numDerangements_succ, pow_succ]
+    rcases neg_one_pow_eq_or (R := ℤ) n with h | h <;> simp only [h] <;> ring
+
+/-- The residue of `signedD n` modulo `q`. -/
+def signedMod (q n : ℕ) : ZMod q := (signedD n : ZMod q)
+
+theorem signedMod_zero (q : ℕ) : signedMod q 0 = 1 := by
+  simp only [signedMod, signedD, Int.cast_one]
+
+theorem signedMod_succ (q n : ℕ) :
+    signedMod q (n + 1) = 1 - ((n : ZMod q) + 1) * signedMod q n := by
+  simp only [signedMod, signedD, Int.cast_sub, Int.cast_one, Int.cast_mul, Int.cast_add,
+    Int.cast_natCast]
+
+/-- Modulo `q` the signed sequence has period `q`. -/
+theorem signedMod_period {q : ℕ} (hq : 0 < q) (n : ℕ) :
+    signedMod q (n + q) = signedMod q n := by
+  induction n with
+  | zero =>
+    have hz : ((q - 1 : ℕ) : ZMod q) + 1 = 0 := by
+      calc
+        ((q - 1 : ℕ) : ZMod q) + 1 = ((q - 1 + 1 : ℕ) : ZMod q) := by simp
+        _ = 0 := by rw [show q - 1 + 1 = q by omega, ZMod.natCast_self]
+    rw [show 0 + q = (q - 1) + 1 by omega, signedMod_succ, hz, zero_mul, sub_zero,
+      signedMod_zero]
+  | succ n ih =>
+    rw [show n.succ + q = (n + q) + 1 by omega, signedMod_succ, ih, signedMod_succ]
+    simp only [Nat.cast_add, ZMod.natCast_self, add_zero]
+
+theorem signedMod_add_mul {q : ℕ} (hq : 0 < q) (n t : ℕ) :
+    signedMod q (n + q * t) = signedMod q n := by
+  induction t with
+  | zero => simp
+  | succ t ih => rw [Nat.mul_succ, ← Nat.add_assoc, signedMod_period hq, ih]
+
+theorem signedMod_sub_step {q j : ℕ} (hj : j + 1 < q) :
+    signedMod q (q - 1 - j) = 1 + ((j : ZMod q) + 1) * signedMod q (q - 1 - (j + 1)) := by
+  have hs : q - 1 - j = (q - 1 - (j + 1)) + 1 := by omega
+  rw [hs, signedMod_succ]
+  have hadd : q - 1 - (j + 1) + (j + 2) = q := by omega
+  have hcast := congrArg (fun x : ℕ => (x : ZMod q)) hadd
+  push_cast at hcast
+  rw [ZMod.natCast_self] at hcast
+  have hneg : ((q - 1 - (j + 1) : ℕ) : ZMod q) + 1 = -((j : ZMod q) + 1) := by
+    linear_combination hcast
+  rw [hneg]
+  ring
+
+theorem signedMod_partial_sum {q j : ℕ} (hj : j < q) :
+    signedMod q (q - 1) =
+      (∑ i ∈ Finset.range j, (i.factorial : ZMod q)) +
+        (j.factorial : ZMod q) * signedMod q (q - 1 - j) := by
+  induction j with
+  | zero => simp
+  | succ j ih =>
+    rw [ih (by omega), Finset.sum_range_succ, Nat.factorial_succ, Nat.cast_mul,
+      signedMod_sub_step (by omega : j + 1 < q)]
+    push_cast
+    ring
+
+/-- `S(q-1) ≡ 0! + 1! + ⋯ + (q-1)!` modulo `q`. -/
+theorem signedMod_pred {q : ℕ} (hq : 0 < q) :
+    signedMod q (q - 1) = ∑ i ∈ Finset.range q, (i.factorial : ZMod q) := by
+  have h := signedMod_partial_sum (by omega : q - 1 < q)
+  rw [Nat.sub_self, signedMod_zero, mul_one] at h
+  have hs := Finset.sum_range_succ (f := fun i : ℕ => (i.factorial : ZMod q)) (q - 1)
+  rw [show q - 1 + 1 = q by omega] at hs
+  exact h.trans hs.symm
+
+/-! ## The cofactor `D(n-2) + D(n-1)` of `D(n) = (n-1) * (D(n-2) + D(n-1))` -/
+
+/-- `q` divides `1! + 2! + ⋯ + (q-1)!`.  For a prime `q` this says that `q` is a term of
+OEIS A057245. -/
+def DvdFactorialSum (q : ℕ) : Prop := q ∣ ∑ i ∈ Finset.Ico 1 q, i.factorial
+
+instance (q : ℕ) : Decidable (DvdFactorialSum q) := by
+  unfold DvdFactorialSum
+  infer_instance
+
+/-- If `q ∣ m + 1`, then `D(m) + D(m+1) ≡ (-1)^m * (1! + 2! + ⋯ + (q-1)!)` modulo `q`. -/
+theorem cofactor_cast {q m : ℕ} (hq : 0 < q) (hdvd : q ∣ m + 1) :
+    ((numDerangements m + numDerangements (m + 1) : ℕ) : ZMod q) =
+      (-1) ^ m * ((∑ i ∈ Finset.Ico 1 q, i.factorial : ℕ) : ZMod q) := by
+  obtain ⟨t, ht⟩ := hdvd
+  have ht0 : 0 < t := by
+    rcases Nat.eq_zero_or_pos t with h | h
+    · rw [h, mul_zero] at ht
+      omega
+    · exact h
+  have h1 : signedMod q (m + 1) = 1 := by
+    have h := signedMod_add_mul hq 0 t
+    rwa [zero_add, ← ht, signedMod_zero] at h
+  have h0 : signedMod q m = signedMod q (q - 1) := by
+    have hqt : q * t = q * (t - 1) + q := by
+      conv_lhs => rw [show t = (t - 1) + 1 by omega, Nat.mul_succ]
+    have hm : m = (q - 1) + q * (t - 1) := by omega
+    calc
+      signedMod q m = signedMod q ((q - 1) + q * (t - 1)) := congrArg (signedMod q) hm
+      _ = signedMod q (q - 1) := signedMod_add_mul hq _ _
+  have hD0 : (numDerangements m : ZMod q) = (-1) ^ m * signedMod q m := by
+    simp only [signedMod, signedD_eq, Int.cast_mul, Int.cast_pow, Int.cast_neg, Int.cast_one,
+      Int.cast_natCast]
+    rcases neg_one_pow_eq_or (R := ZMod q) m with h | h <;> simp [h]
+  have hD1 : (numDerangements (m + 1) : ZMod q) = -((-1) ^ m * signedMod q (m + 1)) := by
+    simp only [signedMod, signedD_eq, Int.cast_mul, Int.cast_pow, Int.cast_neg, Int.cast_one,
+      Int.cast_natCast, pow_succ]
+    rcases neg_one_pow_eq_or (R := ZMod q) m with h | h <;> simp [h]
+  have hsum : (∑ i ∈ Finset.range q, (i.factorial : ZMod q)) =
+      1 + ((∑ i ∈ Finset.Ico 1 q, i.factorial : ℕ) : ZMod q) := by
+    rw [Finset.range_eq_Ico, Finset.sum_eq_sum_Ico_succ_bot hq]
+    simp
+  rw [Nat.cast_add, hD0, hD1, h1, h0, signedMod_pred hq, hsum]
+  ring
+
+/-- **The cofactor lemma.**  If `q ∣ m + 1`, then `q` divides `D(m) + D(m+1)` if and only if
+`q` divides `1! + 2! + ⋯ + (q-1)!`. -/
+theorem dvd_cofactor_iff' {q m : ℕ} (hq : 0 < q) (hdvd : q ∣ m + 1) :
+    q ∣ numDerangements m + numDerangements (m + 1) ↔ DvdFactorialSum q := by
+  unfold DvdFactorialSum
+  rw [← ZMod.natCast_eq_zero_iff, ← ZMod.natCast_eq_zero_iff, cofactor_cast hq hdvd]
+  rcases neg_one_pow_eq_or (R := ZMod q) m with h | h <;> simp [h]
+
+/-- `D(n) = (n-1) * (D(n-2) + D(n-1))` for `n ≥ 2`. -/
+theorem numDerangements_eq_mul_cofactor {n : ℕ} (hn : 2 ≤ n) :
+    numDerangements n = (n - 1) * (numDerangements (n - 2) + numDerangements (n - 1)) := by
+  obtain ⟨m, rfl⟩ : ∃ m, n = m + 2 := ⟨n - 2, by omega⟩
+  simpa using numDerangements_add_two m
+
+/-- The cofactor lemma in terms of `n`: if `q ∣ n - 1` (`n ≥ 2`), then `q ∣ D(n-2) + D(n-1)`
+if and only if `q ∣ 1! + 2! + ⋯ + (q-1)!`. -/
+theorem dvd_cofactor_iff {q n : ℕ} (hq : 0 < q) (hn : 2 ≤ n) (hdvd : q ∣ n - 1) :
+    q ∣ numDerangements (n - 2) + numDerangements (n - 1) ↔ DvdFactorialSum q := by
+  obtain ⟨m, rfl⟩ : ∃ m, n = m + 2 := ⟨n - 2, by omega⟩
+  exact dvd_cofactor_iff' hq hdvd
+
+/-! ## Valuations
+
+`factorization_numDerangements` and `dvd_factorization_of_eq_pow`, with their proofs, follow
+`factorization_inherited_from_index` and `power_exponent_dvd_inherited_factorization` in the
+reduction `R1` (Heart-galaxy) of the Left to Solve proof tree.  There the condition on `p` is
+written as `(-1)^(p-1) D(p-1) ≢ 1 (mod p)`, which is the same as `p ∤ 1! + ⋯ + (p-1)!`. -/
+
+/-- If the prime `p` divides `n - 1` and does not divide `1! + ⋯ + (p-1)!`, then
+`v_p(D(n)) = v_p(n - 1)`. -/
+theorem factorization_numDerangements {p n : ℕ} (hp : p.Prime) (hn : 2 ≤ n) (hdvd : p ∣ n - 1)
+    (hne : ¬ DvdFactorialSum p) :
+    (numDerangements n).factorization p = (n - 1).factorization p := by
+  have hC : ¬ p ∣ numDerangements (n - 2) + numDerangements (n - 1) := fun h =>
+    hne ((dvd_cofactor_iff hp.pos hn hdvd).mp h)
+  have hC0 : numDerangements (n - 2) + numDerangements (n - 1) ≠ 0 := fun h =>
+    hC (h ▸ dvd_zero p)
+  rw [numDerangements_eq_mul_cofactor hn, Nat.factorization_mul (by omega) hC0,
+    Finsupp.add_apply, Nat.factorization_eq_zero_of_not_dvd hC, add_zero]
+
+/-- The same statement with Mathlib's `padicValNat`. -/
+theorem padicValNat_numDerangements {p n : ℕ} (hp : p.Prime) (hn : 2 ≤ n) (hdvd : p ∣ n - 1)
+    (hne : ¬ DvdFactorialSum p) :
+    padicValNat p (numDerangements n) = padicValNat p (n - 1) := by
+  rw [← Nat.factorization_def _ hp, ← Nat.factorization_def _ hp]
+  exact factorization_numDerangements hp hn hdvd hne
+
+/-- If `D(n) = a ^ k`, the prime `p` divides `n - 1` and `p ∤ 1! + ⋯ + (p-1)!`, then
+`k ∣ v_p(n - 1)`. -/
+theorem dvd_factorization_of_eq_pow {p n a k : ℕ} (hp : p.Prime) (hn : 2 ≤ n)
+    (hdvd : p ∣ n - 1) (hne : ¬ DvdFactorialSum p) (h : numDerangements n = a ^ k) :
+    k ∣ (n - 1).factorization p := by
+  rw [← factorization_numDerangements hp hn hdvd hne, h, Nat.factorization_pow]
+  exact ⟨a.factorization p, rfl⟩
+
+theorem dvd_padicValNat_of_eq_pow {p n a k : ℕ} (hp : p.Prime) (hn : 2 ≤ n)
+    (hdvd : p ∣ n - 1) (hne : ¬ DvdFactorialSum p) (h : numDerangements n = a ^ k) :
+    k ∣ padicValNat p (n - 1) := by
+  rw [← Nat.factorization_def _ hp]
+  exact dvd_factorization_of_eq_pow hp hn hdvd hne h
+
+/-! ## The shape of `n - 1` in a solution of `D(n) = a ^ k` -/
+
+/-- A positive integer all of whose prime exponents, except those of 3 and 11, are multiples
+of `k` has the form `3 ^ r * 11 ^ s * b ^ k` with `r, s < k`. -/
+theorem exists_pow_decomposition {M k : ℕ} (hM : M ≠ 0) (hk : 0 < k)
+    (h : ∀ p : ℕ, p.Prime → p ≠ 3 → p ≠ 11 → k ∣ M.factorization p) :
+    ∃ r s b : ℕ, r < k ∧ s < k ∧ M = 3 ^ r * 11 ^ s * b ^ k := by
+  classical
+  let f : ℕ →₀ ℕ := M.factorization.mapRange (fun e => e / k) (Nat.zero_div k)
+  have hfapp : ∀ p, f p = M.factorization p / k := fun p => by
+    simp only [f, Finsupp.mapRange_apply]
+  have hfprime : ∀ p ∈ f.support, p.Prime := by
+    intro p hp
+    have hne : f p ≠ 0 := Finsupp.mem_support_iff.mp hp
+    rw [hfapp] at hne
+    have hpos : M.factorization p ≠ 0 := fun h0 => hne (by rw [h0, Nat.zero_div])
+    by_contra hnp
+    exact hpos (Nat.factorization_eq_zero_of_not_prime _ hnp)
+  let b : ℕ := f.prod fun p e => p ^ e
+  have hbfact : b.factorization = f := Nat.prod_pow_factorization_eq_self hfprime
+  have hb0 : b ≠ 0 := by
+    refine Finsupp.prod_ne_zero_iff.mpr fun p hp => ?_
+    exact pow_ne_zero _ (hfprime p hp).ne_zero
+  have h11 : Nat.Prime 11 := by norm_num
+  have h3ne : (3 : ℕ) ^ (M.factorization 3 % k) ≠ 0 := pow_ne_zero _ (by norm_num)
+  have h11ne : (11 : ℕ) ^ (M.factorization 11 % k) ≠ 0 := pow_ne_zero _ (by norm_num)
+  refine ⟨M.factorization 3 % k, M.factorization 11 % k, b, Nat.mod_lt _ hk, Nat.mod_lt _ hk, ?_⟩
+  apply Nat.eq_of_factorization_eq hM (mul_ne_zero (mul_ne_zero h3ne h11ne) (pow_ne_zero _ hb0))
+  intro p
+  rw [Nat.factorization_mul (mul_ne_zero h3ne h11ne) (pow_ne_zero _ hb0),
+    Nat.factorization_mul h3ne h11ne, Finsupp.add_apply, Finsupp.add_apply,
+    Nat.prime_three.factorization_pow, h11.factorization_pow, Nat.factorization_pow,
+    Finsupp.smul_apply, smul_eq_mul, hbfact, hfapp, Finsupp.single_apply, Finsupp.single_apply]
+  by_cases hp3 : p = 3
+  · subst hp3
+    have hd := Nat.mod_add_div (M.factorization 3) k
+    simp only [if_true, show ¬ ((11 : ℕ) = 3) by norm_num, if_false, add_zero]
+    exact hd.symm
+  by_cases hp11 : p = 11
+  · subst hp11
+    have hd := Nat.mod_add_div (M.factorization 11) k
+    simp only [if_true, show ¬ ((3 : ℕ) = 11) by norm_num, if_false, zero_add]
+    exact hd.symm
+  have hp3' : ¬ (3 = p) := fun h => hp3 h.symm
+  have hp11' : ¬ (11 = p) := fun h => hp11 h.symm
+  simp only [hp3', hp11', if_false, zero_add]
+  by_cases hpp : p.Prime
+  · exact (Nat.mul_div_cancel' (h p hpp hp3 hp11)).symm
+  · rw [Nat.factorization_eq_zero_of_not_prime _ hpp, Nat.zero_div, mul_zero]
+
+/-- **Dichotomy.**  If `D(n) = a ^ k` with `n ≥ 2` and `k ≥ 1`, then either `n - 1` is
+divisible by a prime `p` other than 3 and 11 with `p ∣ 1! + ⋯ + (p-1)!`, or
+`n = 3 ^ r * 11 ^ s * b ^ k + 1` with `r, s < k`. -/
+theorem eq_pow_dichotomy {n a k : ℕ} (hn : 2 ≤ n) (hk : 0 < k)
+    (h : numDerangements n = a ^ k) :
+    (∃ p : ℕ, p.Prime ∧ p ≠ 3 ∧ p ≠ 11 ∧ p ∣ n - 1 ∧ DvdFactorialSum p) ∨
+      ∃ r s b : ℕ, r < k ∧ s < k ∧ n = 3 ^ r * 11 ^ s * b ^ k + 1 := by
+  by_cases hex : ∃ p : ℕ, p.Prime ∧ p ≠ 3 ∧ p ≠ 11 ∧ p ∣ n - 1 ∧ DvdFactorialSum p
+  · exact Or.inl hex
+  · right
+    have hdiv : ∀ p : ℕ, p.Prime → p ≠ 3 → p ≠ 11 → k ∣ (n - 1).factorization p := by
+      intro p hp h3 h11
+      by_cases hpd : p ∣ n - 1
+      · exact dvd_factorization_of_eq_pow hp hn hpd
+          (fun hF => hex ⟨p, hp, h3, h11, hpd, hF⟩) h
+      · rw [Nat.factorization_eq_zero_of_not_dvd hpd]
+        exact dvd_zero k
+    obtain ⟨r, s, b, hr, hs, hM⟩ := exists_pow_decomposition (by omega : n - 1 ≠ 0) hk hdiv
+    exact ⟨r, s, b, hr, hs, by omega⟩
+
+/-! ## Exponents `k` with `n < 2 ^ k` -/
+
+theorem dvdFactorialSum_three : DvdFactorialSum 3 := by decide
+
+theorem dvdFactorialSum_nine : DvdFactorialSum 9 := by decide
+
+theorem not_dvdFactorialSum_twentySeven : ¬ DvdFactorialSum 27 := by decide
+
+theorem dvdFactorialSum_eleven : DvdFactorialSum 11 := by decide
+
+set_option maxRecDepth 100000 in
+theorem not_dvdFactorialSum_oneHundredTwentyOne : ¬ DvdFactorialSum 121 := by decide
+
+/-- If `p ^ t` divides `1! + ⋯ + (p^t - 1)!`, `p ^ (t+1)` does not divide
+`1! + ⋯ + (p^(t+1) - 1)!`, and `p ^ (t+1) ∣ n - 1`, then `v_p(D(n)) = v_p(n - 1) + t`. -/
+theorem factorization_numDerangements_of_level {p t n : ℕ} (hp : p.Prime) (hn : 2 ≤ n)
+    (hdvd : p ^ (t + 1) ∣ n - 1) (hlo : DvdFactorialSum (p ^ t))
+    (hhi : ¬ DvdFactorialSum (p ^ (t + 1))) :
+    (numDerangements n).factorization p = (n - 1).factorization p + t := by
+  have hloDvd : p ^ t ∣ numDerangements (n - 2) + numDerangements (n - 1) :=
+    (dvd_cofactor_iff (pow_pos hp.pos _) hn
+      ((pow_dvd_pow p (by omega : t ≤ t + 1)).trans hdvd)).mpr hlo
+  have hhiNDvd : ¬ p ^ (t + 1) ∣ numDerangements (n - 2) + numDerangements (n - 1) := fun h =>
+    hhi ((dvd_cofactor_iff (pow_pos hp.pos _) hn hdvd).mp h)
+  have hC0 : numDerangements (n - 2) + numDerangements (n - 1) ≠ 0 := fun h =>
+    hhiNDvd (h ▸ dvd_zero _)
+  have hloVal := (hp.pow_dvd_iff_le_factorization hC0).mp hloDvd
+  have hhiVal : ¬ t + 1 ≤ (numDerangements (n - 2) + numDerangements (n - 1)).factorization p :=
+    fun h => hhiNDvd ((hp.pow_dvd_iff_le_factorization hC0).mpr h)
+  rw [numDerangements_eq_mul_cofactor hn, Nat.factorization_mul (by omega) hC0,
+    Finsupp.add_apply]
+  omega
+
+/-- If `27 ∣ n - 1`, then `v_3(D(n)) = v_3(n - 1) + 2`. -/
+theorem factorization_three {n : ℕ} (hn : 2 ≤ n) (hdvd : 27 ∣ n - 1) :
+    (numDerangements n).factorization 3 = (n - 1).factorization 3 + 2 :=
+  factorization_numDerangements_of_level (p := 3) (t := 2) Nat.prime_three hn hdvd
+    dvdFactorialSum_nine not_dvdFactorialSum_twentySeven
+
+/-- If `121 ∣ n - 1`, then `v_11(D(n)) = v_11(n - 1) + 1`. -/
+theorem factorization_eleven {n : ℕ} (hn : 2 ≤ n) (hdvd : 121 ∣ n - 1) :
+    (numDerangements n).factorization 11 = (n - 1).factorization 11 + 1 :=
+  factorization_numDerangements_of_level (p := 11) (t := 1) (by norm_num) hn hdvd
+    dvdFactorialSum_eleven not_dvdFactorialSum_oneHundredTwentyOne
+
+theorem two_pow_le_three_pow {k r : ℕ} (hk : 6 ≤ k) (hr : k ≤ r + 2) : 2 ^ k ≤ 3 ^ r := by
+  obtain ⟨t, rfl⟩ := Nat.exists_eq_add_of_le hk
+  calc
+    2 ^ (6 + t) = 2 ^ 6 * 2 ^ t := pow_add _ _ _
+    _ ≤ 3 ^ 4 * 3 ^ t := Nat.mul_le_mul (by decide)
+      (Nat.pow_le_pow_left (by decide : (2 : ℕ) ≤ 3) t)
+    _ = 3 ^ (4 + t) := (pow_add _ _ _).symm
+    _ ≤ 3 ^ r := Nat.pow_le_pow_right (by decide : 0 < 3) (by omega)
+
+/-- If `n - 1` has no prime factor other than 3 and 11 and `100 < n < 2 ^ k`, then `D(n)` is
+not a `k`-th power. -/
+theorem not_pow_of_three_eleven_support {n a k : ℕ} (hn : 100 < n) (hlt : n < 2 ^ k)
+    (hs : ∀ p : ℕ, p.Prime → p ∣ n - 1 → p = 3 ∨ p = 11) : numDerangements n ≠ a ^ k := by
+  intro eq
+  have hM : n - 1 ≠ 0 := by omega
+  have h11 : Nat.Prime 11 := by norm_num
+  have hk : 6 ≤ k := by
+    by_contra hk6
+    have hb : 2 ^ k ≤ (2 : ℕ) ^ 6 := Nat.pow_le_pow_right (by decide) (by omega)
+    norm_num at hb
+    omega
+  -- `n - 1 = 3 ^ r * 11 ^ s`
+  have hshape : n - 1 = 3 ^ (n - 1).factorization 3 * 11 ^ (n - 1).factorization 11 := by
+    apply Nat.eq_of_factorization_eq hM (by positivity)
+    intro p
+    rw [Nat.factorization_mul (by positivity) (by positivity), Finsupp.add_apply,
+      Nat.prime_three.factorization_pow, h11.factorization_pow]
+    by_cases hp3 : p = 3
+    · subst hp3
+      simp
+    by_cases hp11 : p = 11
+    · subst hp11
+      simp
+    have hz : (n - 1).factorization p = 0 := by
+      by_cases hpp : p.Prime
+      · exact Nat.factorization_eq_zero_of_not_dvd fun hd => (hs p hpp hd).elim hp3 hp11
+      · exact Nat.factorization_eq_zero_of_not_prime _ hpp
+    simp [hz, hp3, hp11]
+  -- the two valuations of `D(n) = a ^ k` are multiples of `k`
+  have hval : ∀ p : ℕ, k ∣ (numDerangements n).factorization p := fun p => by
+    rw [eq, Nat.factorization_pow]
+    exact ⟨a.factorization p, rfl⟩
+  set r := (n - 1).factorization 3 with hr
+  set s := (n - 1).factorization 11 with hsdef
+  have h3pos : 0 < 3 ^ r := by positivity
+  have h11pos : 0 < 11 ^ s := by positivity
+  by_cases hr3 : 3 ≤ r
+  · have hd27 : 27 ∣ n - 1 := by
+      rw [hshape]
+      exact (pow_dvd_pow 3 hr3).trans (dvd_mul_right _ _)
+    have hkd : k ∣ r + 2 := by
+      have h := hval 3
+      rwa [factorization_three (by omega) hd27] at h
+    have hle : k ≤ r + 2 := Nat.le_of_dvd (by omega) hkd
+    have h2 : 2 ^ k ≤ 3 ^ r := two_pow_le_three_pow hk hle
+    have h3 : 3 ^ r ≤ 3 ^ r * 11 ^ s := Nat.le_mul_of_pos_right _ h11pos
+    omega
+  · have hs2 : 2 ≤ s := by
+      by_contra hs2
+      have h1 : 3 ^ r ≤ 3 ^ 2 := Nat.pow_le_pow_right (by decide) (by omega)
+      have h2 : 11 ^ s ≤ 11 ^ 1 := Nat.pow_le_pow_right (by decide) (by omega)
+      have hmul : 3 ^ r * 11 ^ s ≤ 3 ^ 2 * 11 ^ 1 := Nat.mul_le_mul h1 h2
+      norm_num at hmul
+      omega
+    have hd121 : 121 ∣ n - 1 := by
+      rw [hshape]
+      exact (pow_dvd_pow 11 hs2).trans (dvd_mul_left _ _)
+    have hkd : k ∣ s + 1 := by
+      have h := hval 11
+      rwa [factorization_eleven (by omega) hd121] at h
+    have hle : k ≤ s + 1 := Nat.le_of_dvd (by omega) hkd
+    have h2 : 2 ^ k ≤ 3 ^ s := two_pow_le_three_pow hk (by omega)
+    have h3 : 3 ^ s ≤ 11 ^ s := Nat.pow_le_pow_left (by decide) s
+    have h4 : 11 ^ s ≤ 3 ^ r * 11 ^ s := Nat.le_mul_of_pos_left _ h3pos
+    omega
+
+/-- **Large exponents.**  If `D(n) = a ^ k` with `100 < n < 2 ^ k`, then `n - 1` is divisible
+by a prime `p` other than 3 and 11 with `p ∣ 1! + ⋯ + (p-1)!`. -/
+theorem large_exponent {n a k : ℕ} (hn : 100 < n) (hlt : n < 2 ^ k)
+    (h : numDerangements n = a ^ k) :
+    ∃ p : ℕ, p.Prime ∧ p ≠ 3 ∧ p ≠ 11 ∧ p ∣ n - 1 ∧ DvdFactorialSum p := by
+  by_contra hex
+  refine not_pow_of_three_eleven_support hn hlt ?_ h
+  intro p hp hpd
+  by_contra hne
+  have h3 : p ≠ 3 := fun h3 => hne (Or.inl h3)
+  have h11 : p ≠ 11 := fun h11 => hne (Or.inr h11)
+  have hM : n - 1 ≠ 0 := by omega
+  have hF : ¬ DvdFactorialSum p := fun hF => hex ⟨p, hp, h3, h11, hpd, hF⟩
+  have hval := dvd_factorization_of_eq_pow hp (by omega) hpd hF h
+  have hk := Nat.le_of_dvd (hp.factorization_pos_of_dvd hM hpd) hval
+  have hpd' : p ^ k ∣ n - 1 := (hp.pow_dvd_iff_le_factorization hM).mpr hk
+  have hbound := (Nat.pow_le_pow_left hp.two_le k).trans (Nat.le_of_dvd (by omega) hpd')
+  omega
+
+/-! ## The same statements relative to a table of the primes `p ∣ 1! + ⋯ + (p-1)!`
+
+`TableUpTo B` says that 3 and 11 are the only primes `p ≤ B` dividing `1! + ⋯ + (p-1)!`.
+It is a hypothesis in this section.  The file proves it for `B = 2 ^ 20`
+(`tableUpTo_two_pow_twenty` below); for `B = 2 ^ 40` it is not proved here. -/
+
+/-- 3 and 11 are the only primes `p ≤ B` that divide `1! + 2! + ⋯ + (p-1)!`. -/
+def TableUpTo (B : ℕ) : Prop :=
+  ∀ p : ℕ, p.Prime → p ≤ B → DvdFactorialSum p → p = 3 ∨ p = 11
+
+/-- A small instance, checked by the kernel, as a test of the definition. -/
+theorem tableUpTo_sixty : TableUpTo 60 := by
+  intro p hp hle
+  have hlt : p < 61 := by omega
+  revert hp
+  revert p
+  decide
+
+theorem eq_pow_reduction {B n a k : ℕ} (hB : TableUpTo B) (hn : 2 ≤ n) (hk : 0 < k)
+    (h : numDerangements n = a ^ k) :
+    (∃ p : ℕ, p.Prime ∧ B < p ∧ p ∣ n - 1 ∧ DvdFactorialSum p) ∨
+      ∃ r s b : ℕ, r < k ∧ s < k ∧ n = 3 ^ r * 11 ^ s * b ^ k + 1 := by
+  rcases eq_pow_dichotomy hn hk h with ⟨p, hp, h3, h11, hpd, hF⟩ | hshape
+  · left
+    refine ⟨p, hp, ?_, hpd, hF⟩
+    by_contra hle
+    exact (hB p hp (by omega) hF).elim h3 h11
+  · exact Or.inr hshape
+
+theorem large_exponent_reduction {B n a k : ℕ} (hB : TableUpTo B) (hn : 100 < n)
+    (hlt : n < 2 ^ k) (h : numDerangements n = a ^ k) :
+    ∃ p : ℕ, p.Prime ∧ B < p ∧ p ∣ n - 1 ∧ DvdFactorialSum p := by
+  obtain ⟨p, hp, h3, h11, hpd, hF⟩ := large_exponent hn hlt h
+  refine ⟨p, hp, ?_, hpd, hF⟩
+  by_contra hle
+  exact (hB p hp (by omega) hF).elim h3 h11
+
+/-- Under the table hypothesis no index `n` with `100 < n ≤ B + 1` and `n < 2 ^ k` gives a
+`k`-th power. -/
+theorem not_pow_of_le_table_bound {B n a k : ℕ} (hB : TableUpTo B) (hn : 100 < n)
+    (hnB : n ≤ B + 1) (hlt : n < 2 ^ k) : numDerangements n ≠ a ^ k := by
+  intro h
+  obtain ⟨p, _, hBp, hpd, _⟩ := large_exponent_reduction hB hn hlt h
+  have := Nat.le_of_dvd (by omega) hpd
+  omega
+
+/-! ## Squares
+
+A square `D(n)` with `n > 4` forces `n = 3 * v ^ 2 + 1` with `v ≡ ±1 (mod 6)`, unless `n - 1`
+is divisible by a prime `p ∉ {3, 11}` with `p ∣ 1! + ⋯ + (p-1)!`.  The proof uses the residues
+of `D(n)` modulo `n`, `n - 2`, `n - 3` and `n - 5`, which are `±D(0)`, `±D(2)`, `±D(3)`, `±D(5)`.
+These arguments are taken from the Left to Solve proof tree of this problem: the residues
+modulo `n`, `n - 2` and `n - 3` are used in its reduction `R1` (Heart-galaxy); the condition
+modulo `n - 5` is stated in its reduction `R1.H2.R1` (davidNbreslauer) and proved in the proof
+of the step `R1.H2.R1.H1` (Zauberio).  The proofs below are written again from Mathlib
+alone. -/
+
+/-- `D(n) ≡ (-1)^n S(n)` modulo `d`. -/
+theorem cast_numDerangements (d n : ℕ) :
+    (numDerangements n : ZMod d) = (-1) ^ n * signedMod d n := by
+  simp only [signedMod, signedD_eq, Int.cast_mul, Int.cast_pow, Int.cast_neg, Int.cast_one,
+    Int.cast_natCast]
+  rcases neg_one_pow_eq_or (R := ZMod d) n with h | h <;> simp [h]
+
+/-- If `d ∣ n - r` with `r ≤ n`, then `S(n) ≡ S(r)` modulo `d`. -/
+theorem signedMod_eq_of_dvd_sub {d n r : ℕ} (hd : 0 < d) (hr : r ≤ n) (hdvd : d ∣ n - r) :
+    signedMod d n = signedMod d r := by
+  obtain ⟨t, ht⟩ := hdvd
+  have hn : n = r + d * t := by omega
+  rw [hn]
+  exact signedMod_add_mul hd r t
+
+theorem signedD_two : signedD 2 = 1 := by decide
+
+theorem signedD_three : signedD 3 = -2 := by decide
+
+theorem signedD_five : signedD 5 = -44 := by decide
+
+/-- If `D(n)` is a square, `d ∣ n - r` and `r ≤ n`, then `(-1)^n S(r)` is a square modulo `d`. -/
+theorem isSquare_offset {n a d r : ℕ} (h : numDerangements n = a ^ 2) (hd : 0 < d)
+    (hr : r ≤ n) (hdvd : d ∣ n - r) :
+    IsSquare ((((-1 : ℤ) ^ n * signedD r : ℤ)) : ZMod d) := by
+  refine ⟨(a : ZMod d), ?_⟩
+  have hc := cast_numDerangements d n
+  rw [h, signedMod_eq_of_dvd_sub hd hr hdvd] at hc
+  push_cast at hc ⊢
+  rw [signedMod] at hc
+  rw [← hc]
+  ring
+
+theorem not_isSquare_neg_one {m : ℕ} (hm : m % 4 = 3) : ¬ IsSquare (((-1 : ℤ)) : ZMod m) := by
+  have hodd : Odd m := Nat.odd_iff.mpr (by omega)
+  have hJ : jacobiSym (-1) m = -1 := by
+    rw [jacobiSym.at_neg_one hodd, ZMod.χ₄_nat_eq_if_mod_four]
+    simp [hm, Nat.odd_iff.mp hodd]
+  exact ZMod.nonsquare_of_jacobiSym_eq_neg_one hJ
+
+/-- For odd `n > 2` the number `D(n)` is not a square: it is `-1` modulo `n` and modulo `n - 2`,
+and one of these two numbers is 3 modulo 4. -/
+theorem not_sq_of_odd {n a : ℕ} (hn : 2 < n) (hodd : Odd n) : numDerangements n ≠ a ^ 2 := by
+  intro h
+  have h4 : n % 4 = 1 ∨ n % 4 = 3 := by have := Nat.odd_iff.mp hodd; omega
+  rcases h4 with h4 | h4
+  · have hs := isSquare_offset (d := n - 2) (r := 2) h (by omega) (by omega) (dvd_refl _)
+    rw [hodd.neg_one_pow, signedD_two, mul_one] at hs
+    exact not_isSquare_neg_one (m := n - 2) (by omega) hs
+  · have hs := isSquare_offset (d := n) (r := 0) h (by omega) (by omega) (by simp)
+    rw [hodd.neg_one_pow, show signedD 0 = 1 from rfl, mul_one] at hs
+    exact not_isSquare_neg_one h4 hs
+
+/-- If `D(n)` is a square and `n > 2` is even, then `n` is 4 or 6 modulo 8: `D(n) ≡ -2` modulo
+`n - 3`. -/
+theorem mod_eight_of_sq {n a : ℕ} (hn : 2 < n) (he : Even n) (h : numDerangements n = a ^ 2) :
+    n % 8 = 4 ∨ n % 8 = 6 := by
+  have hn2 := Nat.even_iff.mp he
+  have hodd : Odd (n - 3) := Nat.odd_iff.mpr (by omega)
+  have hs := isSquare_offset (d := n - 3) (r := 3) h (by omega) (by omega) (dvd_refl _)
+  rw [he.neg_one_pow, signedD_three, one_mul] at hs
+  by_contra hcon
+  have h8 : (n - 3) % 8 = 5 ∨ (n - 3) % 8 = 7 := by omega
+  have hJ : jacobiSym (-2) (n - 3) = -1 := by
+    rw [jacobiSym.at_neg_two hodd, ZMod.χ₈'_nat_eq_if_mod_eight]
+    rcases h8 with h8 | h8 <;> simp [h8, Nat.odd_iff.mp hodd]
+  exact ZMod.nonsquare_of_jacobiSym_eq_neg_one hJ hs
+
+theorem jacobiSym_neg_forty_four {d : ℕ} (hd : Odd d) :
+    jacobiSym (-44 : ℤ) d = jacobiSym (d : ℤ) 11 := by
+  have h44 : (-44 : ℤ) = 2 ^ 2 * (-1 * (11 : ℕ)) := by norm_num
+  have hcop2 : (2 : ℤ).gcd d = 1 := by
+    simpa [Int.gcd] using Nat.coprime_two_left.mpr hd
+  rw [h44, jacobiSym.mul_left, jacobiSym.sq_one' hcop2, one_mul,
+    jacobiSym.mul_left, jacobiSym.at_neg_one hd]
+  have hd4 : d % 4 = 1 ∨ d % 4 = 3 := by have := Nat.odd_iff.mp hd; omega
+  rcases hd4 with h4 | h4
+  · have hchi : ZMod.χ₄ d = 1 := by
+      rw [ZMod.χ₄_nat_eq_if_mod_four]; simp [h4, Nat.odd_iff.mp hd]
+    rw [hchi, one_mul, jacobiSym.quadratic_reciprocity_one_mod_four' (by decide : Odd 11) h4]
+  · have hchi : ZMod.χ₄ d = -1 := by
+      rw [ZMod.χ₄_nat_eq_if_mod_four]; simp [h4, Nat.odd_iff.mp hd]
+    rw [hchi, jacobiSym.quadratic_reciprocity_three_mod_four (by decide : 11 % 4 = 3) h4]
+    ring
+
+theorem jacobiSym_seven_eleven : jacobiSym ((7 : ℕ) : ℤ) 11 = -1 := by
+  rw [jacobiSym.quadratic_reciprocity_three_mod_four (by decide : 7 % 4 = 3)
+    (by decide : 11 % 4 = 3), jacobiSym.mod_left]
+  have h11 : ((11 : ℕ) : ℤ) % (7 : ℕ) = (2 : ℤ) ^ 2 := by norm_num
+  rw [h11, jacobiSym.sq_one' (by decide)]
+
+/-- If `D(n)` is a square and `n ≥ 5` is even, then 11 does not divide `n - 1`: `D(n) ≡ -44`
+modulo `n - 5`, so `n - 5` is a square modulo 11, and 7 is not. -/
+theorem eleven_not_dvd_of_sq {n a : ℕ} (hn : 5 ≤ n) (he : Even n)
+    (h : numDerangements n = a ^ 2) : ¬ 11 ∣ n - 1 := by
+  intro h11
+  have hn2 := Nat.even_iff.mp he
+  have hodd : Odd (n - 5) := Nat.odd_iff.mpr (by omega)
+  have hs := isSquare_offset (d := n - 5) (r := 5) h (by omega) (by omega) (dvd_refl _)
+  rw [he.neg_one_pow, signedD_five, one_mul] at hs
+  have hmod : (n - 5) % 11 = 7 := by
+    obtain ⟨t, ht⟩ := h11
+    omega
+  have hJ : jacobiSym (-44) (n - 5) = -1 := by
+    rw [jacobiSym_neg_forty_four hodd, jacobiSym.mod_left]
+    have hcast : ((n - 5 : ℕ) : ℤ) % ((11 : ℕ) : ℤ) = ((7 : ℕ) : ℤ) := by
+      exact_mod_cast hmod
+    rw [hcast]
+    exact jacobiSym_seven_eleven
+  exact ZMod.nonsquare_of_jacobiSym_eq_neg_one hJ hs
+
+/-- **Shape of a square.**  If `D(n)` is a square and `n > 4`, then `n - 1` is divisible by a
+prime `p` other than 3 and 11 with `p ∣ 1! + ⋯ + (p-1)!`, or `n = 3 * v ^ 2 + 1` with
+`v ≡ ±1 (mod 6)`. -/
+theorem square_shape {n a : ℕ} (hn : 4 < n) (h : numDerangements n = a ^ 2) :
+    (∃ p : ℕ, p.Prime ∧ p ≠ 3 ∧ p ≠ 11 ∧ p ∣ n - 1 ∧ DvdFactorialSum p) ∨
+      ∃ v : ℕ, (v % 6 = 1 ∨ v % 6 = 5) ∧ n = 3 * v ^ 2 + 1 := by
+  have he : Even n := by
+    rcases Nat.even_or_odd n with he | ho
+    · exact he
+    · exact absurd h (not_sq_of_odd (by omega) ho)
+  have hn2 := Nat.even_iff.mp he
+  have h8 := mod_eight_of_sq (by omega) he h
+  have h11 := eleven_not_dvd_of_sq (by omega) he h
+  rcases eq_pow_dichotomy (by omega) (by norm_num : 0 < 2) h with hp | ⟨r, s, b, hr, hs, hnb⟩
+  · exact Or.inl hp
+  right
+  have hs0 : s = 0 := by
+    by_contra hs0
+    have hs1 : s = 1 := by omega
+    apply h11
+    rw [hnb, hs1, Nat.add_sub_cancel]
+    exact Dvd.intro_left (3 ^ r) (by ring) |>.mul_right (b ^ 2)
+  subst hs0
+  have hb8 : b ^ 2 % 8 = 0 ∨ b ^ 2 % 8 = 1 ∨ b ^ 2 % 8 = 4 := by
+    rw [Nat.pow_mod]
+    have hb := Nat.mod_lt b (by decide : 0 < 8)
+    interval_cases (b % 8) <;> decide
+  have hr1 : r = 1 := by
+    by_contra hr1
+    have hr0 : r = 0 := by omega
+    rw [hr0] at hnb
+    norm_num at hnb
+    omega
+  subst hr1
+  have hnb' : n = 3 * b ^ 2 + 1 := by rw [hnb]; ring
+  refine ⟨b, ?_, hnb'⟩
+  have hb2 : b % 2 = 1 := by
+    by_contra hb2
+    have hb0 : b % 2 = 0 := by omega
+    obtain ⟨c, hc⟩ := Nat.dvd_of_mod_eq_zero hb0
+    have : b ^ 2 = 2 * (2 * c ^ 2) := by rw [hc]; ring
+    omega
+  have hb3 : ¬ 3 ∣ b := by
+    intro hb3
+    obtain ⟨c, hc⟩ := hb3
+    have hb0 : b ≠ 0 := by
+      rintro rfl
+      norm_num at hnb'
+      omega
+    have h27 : 27 ∣ n - 1 := by
+      rw [hnb', Nat.add_sub_cancel, hc]
+      exact ⟨c ^ 2, by ring⟩
+    have hval := factorization_three (by omega : 2 ≤ n) h27
+    have hleft : (numDerangements n).factorization 3 = 2 * a.factorization 3 := by
+      rw [h, Nat.factorization_pow]
+      rfl
+    have hright : (n - 1).factorization 3 = 1 + 2 * b.factorization 3 := by
+      rw [hnb', Nat.add_sub_cancel, Nat.factorization_mul (by norm_num) (pow_ne_zero _ hb0),
+        Nat.factorization_pow, Finsupp.add_apply, Nat.prime_three.factorization_self]
+      rfl
+    omega
+  omega
+
+/-! ### Assembly for squares
+
+`SquareSearch V` says that no `v ≡ ±1 (mod 6)` with `1 < v ≤ V` makes `D(3 v ^ 2 + 1)` a
+square.  It is a hypothesis in this section.  `squareSearch_lean` below proves it for
+`V = 640000000000`; the program `square_family/k3_bitsieve.c` tests it for `V = 10 ^ 14`. -/
+
+/-- For `1 < v ≤ V` with `v ≡ ±1 (mod 6)` the number `D(3 * v ^ 2 + 1)` is not a square. -/
+def SquareSearch (V : ℕ) : Prop :=
+  ∀ v a : ℕ, 1 < v → v ≤ V → (v % 6 = 1 ∨ v % 6 = 5) → numDerangements (3 * v ^ 2 + 1) ≠ a ^ 2
+
+/-- Assume the table up to `B` and the square search up to `V`.  If `4 < n ≤ 3 * V ^ 2 + 1` and
+`D(n)` is a square, then `n - 1` is divisible by a prime `p > B` with `p ∣ 1! + ⋯ + (p-1)!`. -/
+theorem square_requires_large_prime {B V n a : ℕ} (hB : TableUpTo B) (hV : SquareSearch V)
+    (hn : 4 < n) (hnV : n ≤ 3 * V ^ 2 + 1) (h : numDerangements n = a ^ 2) :
+    ∃ p : ℕ, p.Prime ∧ B < p ∧ p ∣ n - 1 ∧ DvdFactorialSum p := by
+  rcases square_shape hn h with ⟨p, hp, h3, h11, hpd, hF⟩ | ⟨v, hv6, hnv⟩
+  · refine ⟨p, hp, ?_, hpd, hF⟩
+    by_contra hle
+    exact (hB p hp (by omega) hF).elim h3 h11
+  · exfalso
+    subst hnv
+    have hv1 : 1 < v := by
+      by_contra hv1
+      have hv' : v = 1 := by omega
+      rw [hv'] at hn
+      norm_num at hn
+    have hvV : v ≤ V := by
+      by_contra hvV
+      have h1 : V + 1 ≤ v := by omega
+      have h2 : (V + 1) ^ 2 ≤ v ^ 2 := Nat.pow_le_pow_left h1 2
+      nlinarith
+    exact hV v a hv1 hvV hv6 h
+

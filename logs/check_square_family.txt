@@ -1,0 +1,6 @@
+start 2026-12-27T00:25:50Z
+exact: v <= 60 (n <= 10801): 0 mismatches, D(3 v^2 + 1) is a square for v in [1]
+exit 0
+recount V=30000000: passed first 26: 26, survivors [1]: equal to the C program
+exit 0
+end 2026-12-27T00:26:02Z

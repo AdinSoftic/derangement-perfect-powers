@@ -1,0 +1,48 @@
+start 2026-12-27T00:39:01Z
+recount k=5 X=10000000000000000000000000000: 25 families, 3210730 candidates, passed first 16: 1, survivors [(5, 0, 0, 1)]: equal to the C program
+exit 0
+recount k=7 X=10000000000000000000000000000: 49 families, 143833 candidates, passed first 16: 1, survivors [(7, 0, 0, 1)]: equal to the C program
+exit 0
+recount k=11 X=10000000000000000000000000000: 121 families, 11372 candidates, passed first 16: 1, survivors [(11, 0, 0, 1)]: equal to the C program
+exit 0
+recount k=13 X=10000000000000000000000000000: 169 families, 6242 candidates, passed first 16: 1, survivors [(13, 0, 0, 1)]: equal to the C program
+exit 0
+recount k=17 X=10000000000000000000000000000: 289 families, 3121 candidates, passed first 16: 1, survivors [(17, 0, 0, 1)]: equal to the C program
+exit 0
+recount k=19 X=10000000000000000000000000000: 361 families, 2529 candidates, passed first 16: 1, survivors [(19, 0, 0, 1)]: equal to the C program
+exit 0
+recount k=23 X=10000000000000000000000000000: 491 families, 1896 candidates, passed first 16: 1, survivors [(23, 0, 0, 1)]: equal to the C program
+exit 0
+recount k=29 X=10000000000000000000000000000: 608 families, 1462 candidates, passed first 16: 1, survivors [(29, 0, 0, 1)]: equal to the C program
+exit 0
+recount k=31 X=10000000000000000000000000000: 636 families, 1373 candidates, passed first 16: 1, survivors [(31, 0, 0, 1)]: equal to the C program
+exit 0
+recount k=37 X=10000000000000000000000000000: 708 families, 1195 candidates, passed first 16: 1, survivors [(37, 0, 0, 1)]: equal to the C program
+exit 0
+recount k=41 X=10000000000000000000000000000: 747 families, 1119 candidates, passed first 16: 1, survivors [(41, 0, 0, 1)]: equal to the C program
+exit 0
+recount k=43 X=10000000000000000000000000000: 764 families, 1093 candidates, passed first 16: 1, survivors [(43, 0, 0, 1)]: equal to the C program
+exit 0
+recount k=47 X=10000000000000000000000000000: 792 families, 1047 candidates, passed first 16: 1, survivors [(47, 0, 0, 1)]: equal to the C program
+exit 0
+recount k=53 X=10000000000000000000000000000: 820 families, 997 candidates, passed first 16: 1, survivors [(53, 0, 0, 1)]: equal to the C program
+exit 0
+recount k=59 X=10000000000000000000000000000: 832 families, 953 candidates, passed first 16: 1, survivors [(59, 0, 0, 1)]: equal to the C program
+exit 0
+recount k=61 X=10000000000000000000000000000: 832 families, 941 candidates, passed first 16: 1, survivors [(61, 0, 0, 1)]: equal to the C program
+exit 0
+recount k=67 X=10000000000000000000000000000: 832 families, 907 candidates, passed first 16: 1, survivors [(67, 0, 0, 1)]: equal to the C program
+exit 0
+recount k=71 X=10000000000000000000000000000: 832 families, 886 candidates, passed first 16: 1, survivors [(71, 0, 0, 1)]: equal to the C program
+exit 0
+recount k=73 X=10000000000000000000000000000: 832 families, 878 candidates, passed first 16: 1, survivors [(73, 0, 0, 1)]: equal to the C program
+exit 0
+recount k=79 X=10000000000000000000000000000: 832 families, 857 candidates, passed first 16: 1, survivors [(79, 0, 0, 1)]: equal to the C program
+exit 0
+recount k=83 X=10000000000000000000000000000: 832 families, 846 candidates, passed first 16: 1, survivors [(83, 0, 0, 1)]: equal to the C program
+exit 0
+recount k=89 X=10000000000000000000000000000: 832 families, 836 candidates, passed first 16: 1, survivors [(89, 0, 0, 1)]: equal to the C program
+exit 0
+recount k=97 X=10000000000000000000000000000: 832 families, 832 candidates, passed first 16: 1, survivors [(97, 0, 0, 1)]: equal to the C program
+exit 0
+end 2026-12-27T00:39:11Z

@@ -1,0 +1,21 @@
+Perfect powers among the derangement numbers (OEIS A000166)
+Produced by an AI assistant (Claude, Anthropic) in December 2026; some declarations of the
+Lean file go back to an earlier AI model in the same project (Qwen, run locally).
+Licensed under the Apache License, Version 2.0 (file LICENSE).
+
+Two proofs in this repository follow a file of another project:
+
+    Left to Solve (https://lefttosolve.com)
+    Copyright 2026 Guillaume Baud and the Left to Solve contributors.
+    Repository: https://github.com/lefttosolve2/open-math-agents (Apache License 2.0).
+    Its NOTICE file says: "Each Lean proof remains credited to the GitHub account named in
+    its header."
+
+In DerangementPowers.lean the theorems factorization_numDerangements and
+dvd_factorization_of_eq_pow, with their proofs, follow the theorems
+factorization_inherited_from_index and power_exponent_dvd_inherited_factorization of the file
+reductions/oeis-a000166.R1.lean of that repository (commit
+f417678d831757528929fdf7b41689d62c20799f of 27 November 2026), whose header credits the
+GitHub account Heart-galaxy.  Changed here: the condition on the prime p is written as
+"p does not divide 1! + ... + (p-1)!", the index n = 2 is allowed, and the proofs use the
+cofactor lemma of this file.

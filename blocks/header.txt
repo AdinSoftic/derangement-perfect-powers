@@ -1,0 +1,119 @@
+import Mathlib.Tactic
+import Mathlib.Combinatorics.Derangements.Finite
+import Mathlib.NumberTheory.Padics.PadicVal.Basic
+
+/-!
+# Perfect powers among the derangement numbers (OEIS A000166)
+
+Produced by an AI assistant (Claude, Anthropic) in December 2026.  Some declarations, among
+them `signedD`, `signedMod` and `factorialBlock`, go back to an earlier AI model in the same
+project (Qwen, run locally).  No mathematician has refereed this file.  Licence: Apache
+License 2.0.
+
+`numDerangements n` is Mathlib's name for the number `D(n)` of permutations of `n` points
+without a fixed point: 1, 0, 1, 2, 9, 44, 265, ...
+
+Write `F(q) = 1! + 2! + ⋯ + (q-1)!`.  A prime `p` divides `F(p)` exactly when `p` is a term
+of OEIS A057245; the known such primes are 3 and 11.
+
+## Results
+
+* `not_perfect_power_le_two_pow_twenty` (Theorem 1): `D(n)` is not a perfect power for
+  `4 < n ≤ 2 ^ 20 + 1 = 1048577`.  No hypothesis.
+  `eq_four_of_perfect_power_le_two_pow_twenty` is the same statement in the form of the
+  conjecture.
+* `not_perfect_power_le_two_pow_forty` (Theorem 2): if 3 and 11 are the only primes
+  `p ≤ 2 ^ 40` with `p ∣ F(p)`, then `D(n)` is not a perfect power for `4 < n ≤ 2 ^ 40 + 1`.
+  The hypothesis is a published computation.  Nothing else is assumed: the searches that the
+  proof needs are carried out by the Lean kernel in this file.
+  `eq_four_of_perfect_power` is the same statement in the form of the conjecture, and
+  `not_perfect_power_of_table` is the same statement for a table up to any `B < 2 ^ 80`.
+* `main_statement` (Theorem 3): under the same hypothesis and the hypothesis
+  `FamilySearch 97 (10 ^ 28)`, if `4 < n ≤ 10 ^ 28` and `D(n) = a ^ k` with `k ≥ 2`, then
+  `n - 1` is divisible by a prime `p > 2 ^ 40` with `p ∣ F(p)`.
+* `perfect_power_requires_new_prime` (Theorem 4): if `4 < n ≤ 2 ^ 80` and `D(n) = a ^ k` with
+  `k ≥ 2`, then `n - 1` is divisible by a prime `p > 2 ^ 20` with `p ∣ F(p)`.  No hypothesis.
+  Under the hypothesis of Theorem 2 the prime is above `2 ^ 40`
+  (`perfect_power_requires_prime_above_two_pow_forty`); this is Theorem 3 up to
+  `2 ^ 80 ≈ 1.2 * 10 ^ 24` without `FamilySearch`.
+* `not_pow_of_small_prime_factor` (Theorem 5): for `4 < n ≤ 2 ^ 40 + 1` the number `D(n)` is
+  not a `k`-th power for any `k` that has a prime factor `≤ 37`.  No hypothesis.
+
+## Proved here without any hypothesis
+
+* `dvd_cofactor_iff`: if `n ≥ 2` and `q ∣ n - 1`, then `q ∣ D(n-2) + D(n-1)` if and only if
+  `q ∣ F(q)`.
+* `padicValNat_numDerangements`: if the prime `p` divides `n - 1` and `p ∤ F(p)`,
+  then `v_p(D(n)) = v_p(n - 1)`.
+* `dvd_padicValNat_of_eq_pow`: if moreover `D(n) = a ^ k`, then `k ∣ v_p(n - 1)`.
+* `eq_pow_dichotomy`: if `D(n) = a ^ k` with `n ≥ 2` and `k ≥ 1`, then `n - 1` is divisible by
+  a prime `p ∉ {3, 11}` with `p ∣ F(p)`, or `n = 3 ^ r * 11 ^ s * b ^ k + 1` with `r, s < k`.
+* `large_exponent`: if `D(n) = a ^ k` with `100 < n < 2 ^ k`, then `n - 1` is divisible by
+  a prime `p ∉ {3, 11}` with `p ∣ F(p)`.
+* `square_shape`: if `D(n)` is a square and `n > 4`, then `n - 1` is divisible by a prime
+  `p ∉ {3, 11}` with `p ∣ F(p)`, or `n = 3 * v ^ 2 + 1` with `v ≡ ±1 (mod 6)`.
+* `tableUpTo_two_pow_twenty`: 3 and 11 are the only primes `p ≤ 2 ^ 20` with `p ∣ F(p)`.
+* `small_range`: `D(n)` is not a perfect power for `4 < n ≤ 100`.
+* `squareSearch_lean`: `D(3 * v ^ 2 + 1)` is not a square for `1 < v ≤ 640000000000`,
+  `v ≡ ±1 (mod 6)`.  They include every index `n = 3 * v ^ 2 + 1 ≤ 2 ^ 80` of this form
+  (`v ≤ 634803334273`).
+* `oddSearch_lean`: for an odd prime `k ≤ 79` and `r, s < k`, no index
+  `n = 3 ^ r * 11 ^ s * b ^ k + 1` with `4 < n ≤ 2 ^ 80` gives a `k`-th power.
+* `not_sq_le_two_pow_forty` and `not_prime_pow_le_two_pow_forty`: for `4 < n ≤ 2 ^ 40 + 1`
+  the number `D(n)` is not a square, and not a `k`-th power for an odd prime `k ≤ 37`.
+
+## Hypotheses
+
+The file proves `TableUpTo (2 ^ 20)` and `SquareSearch 640000000000`.  It does NOT prove
+`TableUpTo (2 ^ 40)` and `FamilySearch 97 (10 ^ 28)`, the hypotheses of Theorems 2 and 3.
+
+* `TableUpTo B`: 3 and 11 are the only primes `p ≤ B` with `p ∣ F(p)`.  Proved here for
+  `B = 2 ^ 20`.  For `B = 2 ^ 40` this is a published computation (Andrejić and Tatarevic
+  2016; Andrejić, Bostan and Tatarevic 2021).  It is the only hypothesis of Theorem 2.
+* `FamilySearch K X`: for every prime `k ≤ K` and all `r, s < k`, no index
+  `n = 3 ^ r * 11 ^ s * b ^ k + 1` with `4 < n ≤ X` gives a `k`-th power.  For `K = 97`,
+  `X = 10 ^ 28` this is the output of the search program `family_sieve.c`.  Used in Theorem 3
+  only.
+* `SquareSearch V`: for `1 < v ≤ V` with `v ≡ ±1 (mod 6)`, `D(3 * v ^ 2 + 1)` is not a square.
+  Proved here for `V = 640000000000`.  For `V = 10 ^ 14` it is the output of the program
+  `square_family/k3_bitsieve.c`; `square_requires_large_prime` says what follows from it.
+
+## Earlier work
+
+The statements of the first sections are not new.  The transfer of valuations is due to
+P. Miska (J. Number Theory 163 (2016), 114-145, arXiv:1508.01987).  In Lean these statements
+are in the public proof tree of this problem at Left to Solve (lefttosolve.com, problem
+`oeis-a000166`):
+
+* reduction `R1` by Heart-galaxy (27 Nov 2026): the period of the signed sequence, the
+  transfer of valuations, odd `n`, and `n` modulo 8 for squares.  The proofs of
+  `factorization_numDerangements` and `dvd_factorization_of_eq_pow` below follow that file;
+* reduction `R1.H2.R1` by davidNbreslauer (1 Dec 2026), with the proof of its step `H1` by
+  Zauberio: for squares, the conditions modulo `n - 3` and `n - 5`;
+* reduction file `R1.H2.R2` (committed by craftsoldier, 1 Dec 2026) and reduction
+  `R1.H3.R1.H2.R1` by Deldor14 (12 Dec 2026): the exact powers of 3 and 11 in `D(n)` when
+  `27 ∣ n - 1` or `121 ∣ n - 1`; reduction `R1.H3.R3` by joe-salamy (4 Dec 2026): the same
+  for 11;
+* reduction `R1.H3.R1` by perturbedmuffin (1 Dec 2026): the form
+  `n = 3 ^ r * 11 ^ s * b ^ k + 1` for odd prime `k`;
+* reduction `R1.H3.R4` by joe-salamy-2 (2 Dec 2026): the exponents with `n < 2 ^ k`.
+
+The searches and the table that the Lean kernel checks have predecessors there as well; they
+are named in the sections that contain them.
+
+## How to check
+
+Lean 4.33.1 and Mathlib v4.33.1: `lake env lean DerangementPowers.lean` inside a project
+that depends on Mathlib.  The check takes @CHECK@, most of it for the
+`decide +kernel` computations, and @MEM@ of memory.  The axiom reports printed at the
+end must name only `propext`, `Classical.choice` and `Quot.sound`.
+
+The three imports are a part of Mathlib.  `import Mathlib` in their place works as well and
+needs about 3 GB more memory.
+-/
+
+-- The kernel checks of this file run one after the other, so that the memory of one large
+-- computation is free again before the next one starts.
+set_option Elab.async false
+
+namespace DerangementPowers

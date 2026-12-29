@@ -1,0 +1,21 @@
+exact: residues from periodicity against exact D(n) mod q, n <= 1000: 0 mismatches
+exact: perfect powers D(n) = a^k with a > 1, n <= 1000: [(4, 2, 3)]
+exit 0
+lemma: primes p <= 3000 dividing 1! + ... + (p-1)!: [3, 11]
+lemma: pairs (n, p) checked for v_p(D(n)) = v_p(n-1), n <= 3000: 5572, failures: 0
+exit 0
+recount k=2 X=100000000000000: 4 families, 20529390 candidates, passed first 26: 23, survivors [(2, 0, 0, 1), (2, 1, 0, 1)]: equal to the C program
+exit 0
+recount k=3 X=1000000000000000000: 9 families, 3591245 candidates, passed first 16: 8, survivors [(3, 0, 0, 1)]: equal to the C program
+exit 0
+recount k=5 X=10000000000000000000000: 25 families, 202571 candidates, passed first 16: 1, survivors [(5, 0, 0, 1)]: equal to the C program
+exit 0
+recount k=7 X=10000000000000000000000000: 49 families, 53598 candidates, passed first 16: 1, survivors [(7, 0, 0, 1)]: equal to the C program
+exit 0
+recount k=11 X=10000000000000000000000000000: 121 families, 11372 candidates, passed first 16: 1, survivors [(11, 0, 0, 1)]: equal to the C program
+exit 0
+recount k=13 X=10000000000000000000000000000: 169 families, 6242 candidates, passed first 16: 1, survivors [(13, 0, 0, 1)]: equal to the C program
+exit 0
+recount k=89 X=10000000000000000000000000000: 832 families, 836 candidates, passed first 16: 1, survivors [(89, 0, 0, 1)]: equal to the C program
+exit 0
+finished

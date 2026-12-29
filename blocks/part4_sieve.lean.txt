@@ -1,0 +1,619 @@
+/-! ## A sieve on whole blocks of indices
+
+The test above treats one index at a time.  Here a block of indices is one natural number:
+bit `j` stands for the index `ρ + M * j`.  The test with a prime `q` is periodic in the index
+with period `q`, so the indices that the test does not exclude form a periodic bit pattern, and
+testing a whole block with `q` is one "and" of two numbers.  The kernel computes with natural
+numbers of any size, so one block holds millions of indices.
+
+An index `i` stands for `n = f i`, where `f` respects congruences (for example a polynomial).
+The primes of a search (`Cfg`) have three roles.  The primes in `flat` and `nested` form a
+wheel: their product `M` splits the indices into classes modulo `M`, and a class in which one
+of these primes excludes every index is dropped at once.  For each remaining class `ρ` the
+block `ρ, ρ + M, ρ + 2 * M, …` is tested with the primes in `groups`, several primes at a time:
+the pattern of a group with product `Q` has period `Q` in `j`, and the class `ρ` reads it from
+the position `t0` with `M * t0 ≡ ρ (mod Q)`.  The search succeeds when every block ends empty.
+`Cfg.sound` says that a successful search excludes every index.
+
+Ranges of numbers as the bits of one natural number, combined by "and" and by shifts and checked
+by the kernel, are in use in the Left to Solve repository for other problems: for example in
+the reduction `R1` of problem `oeis-a000720` by EmadY (28 Nov 2026: a sieve of Eratosthenes
+with periodic masks) and in the reduction `R1.H1.R1.H2.R1` of problem
+`Erdos11.erdos_11.variants.finite_bound2` by lettucrisp (9 Dec 2026: a segmented sieve for
+square divisors).  In the proof tree of this problem, the reduction `R1.H2.R1.H3.R2` by ryouiki
+uses a table of the allowed residues as the bits of one number, one index at a time.
+
+A search is cut into segments (`Cfg.seg`), one theorem each: the kernel keeps the intermediate
+numbers of one theorem until that theorem is checked. -/
+
+/-- `withValN m f = f m`; written so that the kernel evaluates `m` to a numeral first. -/
+def withValN (m : ℕ) (f : ℕ → ℕ) : ℕ :=
+  match m with
+  | 0 => f 0
+  | j + 1 => f (j + 1)
+
+theorem withValN_eq (m : ℕ) (f : ℕ → ℕ) : withValN m f = f m := by
+  cases m <;> rfl
+
+/-- One pass over the residues `r, r+1, …`: `s` is the residue of `S(r)` modulo `q`, and bit `r`
+of the result is set if and only if the test `exclRes` does not exclude it. -/
+def survLoop (k q : ℕ) : ℕ → ℕ → ℕ → ℕ → ℕ
+  | 0, _, _, acc => acc
+  | fuel + 1, r, s, acc =>
+      withValN ((1 + (q - 1) * ((r + 1) * s)) % q) fun s' =>
+      withValN (bif exclRes k q s then acc else acc ||| (1 <<< r)) fun acc' =>
+        survLoop k q fuel (r + 1) s' acc'
+
+theorem survLoop_testBit (k q : ℕ) : ∀ (fuel r acc : ℕ),
+    (∀ i, r ≤ i → acc.testBit i = false) →
+    ∀ i, (survLoop k q fuel r (sres q r) acc).testBit i =
+      if i < r then acc.testBit i else (decide (i < r + fuel) && !exclRes k q (sres q i)) := by
+  intro fuel
+  induction fuel with
+  | zero =>
+    intro r acc hacc i
+    rw [survLoop]
+    by_cases hi : i < r
+    · simp [hi]
+    · simp [hi, hacc i (by omega)]
+  | succ fuel ih =>
+    intro r acc hacc i
+    rw [survLoop, withValN_eq, withValN_eq]
+    have hs : (1 + (q - 1) * ((r + 1) * sres q r)) % q = sres q (r + 1) := rfl
+    rw [hs]
+    have hbit : ∀ j, (1 <<< r : ℕ).testBit j = decide (r = j) := by
+      intro j
+      rw [Nat.one_shiftLeft, Nat.testBit_two_pow]
+    have hacc' : ∀ j, r + 1 ≤ j →
+        (bif exclRes k q (sres q r) then acc else acc ||| (1 <<< r)).testBit j = false := by
+      intro j hj
+      cases hex : exclRes k q (sres q r)
+      · simp only [cond_false]
+        rw [Nat.testBit_or, hacc j (by omega), hbit]
+        simp
+        omega
+      · simp only [cond_true]
+        exact hacc j (by omega)
+    rw [ih (r + 1) _ hacc' i]
+    by_cases h1 : i < r
+    · have h2 : i < r + 1 := by omega
+      rw [if_pos h1, if_pos h2]
+      cases hex : exclRes k q (sres q r)
+      · simp only [cond_false]
+        rw [Nat.testBit_or, hbit]
+        have : ¬ r = i := by omega
+        simp [this]
+      · simp only [cond_true]
+    · rw [if_neg h1]
+      by_cases h2 : i = r
+      · subst h2
+        rw [if_pos (by omega)]
+        cases hex : exclRes k q (sres q i)
+        · simp only [cond_false]
+          rw [Nat.testBit_or, hbit]
+          simp
+        · simp only [cond_true]
+          rw [hacc i (by omega)]
+          simp
+      · rw [if_neg (by omega)]
+        have : (i < r + 1 + fuel) ↔ (i < r + (fuel + 1)) := by omega
+        simp [this]
+
+/-- Bit `r < q` of `survPat k q` is set if and only if the residue of `S(r)` modulo `q` is not
+excluded as a `k`-th power. -/
+def survPat (k q : ℕ) : ℕ := survLoop k q q 0 (1 % q) 0
+
+theorem survPat_testBit (k q r : ℕ) :
+    (survPat k q).testBit r = (decide (r < q) && !exclRes k q (sres q r)) := by
+  have h := survLoop_testBit k q q 0 0 (fun i _ => Nat.zero_testBit i) r
+  have h0 : sres q 0 = 1 % q := rfl
+  rw [h0] at h
+  rw [survPat, h]
+  simp
+
+/-- The number whose bit `i < m` is `g i`. -/
+def patBits (g : ℕ → Bool) : ℕ → ℕ
+  | 0 => 0
+  | m + 1 => bif g m then patBits g m ||| (1 <<< m) else patBits g m
+
+theorem patBits_testBit (g : ℕ → Bool) : ∀ m i, (patBits g m).testBit i = (decide (i < m) && g i) := by
+  intro m
+  induction m with
+  | zero => intro i; simp [patBits]
+  | succ m ih =>
+    intro i
+    rw [patBits]
+    cases hg : g m
+    · simp only [cond_false]
+      rw [ih]
+      by_cases h : i = m
+      · subst h; simp [hg]
+      · have : (i < m + 1) ↔ (i < m) := by omega
+        simp [this]
+    · simp only [cond_true]
+      rw [Nat.testBit_or, ih, Nat.one_shiftLeft, Nat.testBit_two_pow]
+      by_cases h : i = m
+      · subst h; simp [hg]
+      · have h1 : (i < m + 1) ↔ (i < m) := by omega
+        have h2 : ¬ m = i := fun h' => h h'.symm
+        simp [h1, h2]
+
+theorem patBits_lt (g : ℕ → Bool) : ∀ m, patBits g m < 2 ^ m := by
+  intro m
+  induction m with
+  | zero => simp [patBits]
+  | succ m ih =>
+    rw [patBits]
+    have h1 : patBits g m < 2 ^ (m + 1) := lt_of_lt_of_le ih (Nat.pow_le_pow_right (by decide) (by omega))
+    cases g m
+    · simpa using h1
+    · simp only [cond_true]
+      apply Nat.or_lt_two_pow h1
+      rw [Nat.one_shiftLeft]
+      exact Nat.pow_lt_pow_right (by decide) (by omega)
+
+/-- The pattern of a prime `q` in the index: bit `i < q` says that the index `i` is not
+excluded by `q`. -/
+def ipat (k : ℕ) (f : ℕ → ℕ) (q : ℕ) : ℕ :=
+  withValN (survPat k q) fun a => patBits (fun i => a.testBit (f i % q)) q
+
+theorem ipat_testBit (k : ℕ) (f : ℕ → ℕ) {q r : ℕ} (hr : r < q) :
+    (ipat k f q).testBit r = (survPat k q).testBit (f r % q) := by
+  rw [ipat, withValN_eq, patBits_testBit]
+  simp [hr]
+
+/-- The same pattern along a progression of step `M`: bit `t < q` belongs to the index `M * t`. -/
+def jpat (k : ℕ) (f : ℕ → ℕ) (M q : ℕ) : ℕ :=
+  withValN (ipat k f q) fun p => patBits (fun t => p.testBit ((M * t) % q)) q
+
+theorem jpat_testBit (k : ℕ) (f : ℕ → ℕ) (M : ℕ) {q t : ℕ} (ht : t < q) :
+    (jpat k f M q).testBit t = (ipat k f q).testBit ((M * t) % q) := by
+  rw [jpat, withValN_eq, patBits_testBit]
+  simp [ht]
+
+theorem jpat_lt (k : ℕ) (f : ℕ → ℕ) (M q : ℕ) : jpat k f M q < 2 ^ q := by
+  rw [jpat, withValN_eq]
+  exact patBits_lt _ q
+
+/-- `dbl q x t` repeats the `q` lowest bits of `x` `2 ^ t` times. -/
+def dblStep (q t y : ℕ) : ℕ := y ||| (y <<< (q * 2 ^ t))
+
+def dbl (q x : ℕ) : ℕ → ℕ
+  | 0 => x
+  | t + 1 => dblStep q t (dbl q x t)
+
+theorem dbl_lt {q x : ℕ} (hx : x < 2 ^ q) : ∀ t, dbl q x t < 2 ^ (q * 2 ^ t) := by
+  intro t
+  induction t with
+  | zero => simpa [dbl] using hx
+  | succ t ih =>
+    rw [dbl, dblStep]
+    have hexp : q * 2 ^ (t + 1) = q * 2 ^ t + q * 2 ^ t := by ring
+    rw [hexp]
+    apply Nat.or_lt_two_pow
+    · exact lt_of_lt_of_le ih (Nat.pow_le_pow_right (by decide) (by omega))
+    · rw [Nat.shiftLeft_eq, Nat.pow_add]
+      exact Nat.mul_lt_mul_of_lt_of_le ih le_rfl (by positivity)
+
+theorem dbl_testBit {q x : ℕ} (hx : x < 2 ^ q) :
+    ∀ t i, i < q * 2 ^ t → (dbl q x t).testBit i = x.testBit (i % q) := by
+  intro t
+  induction t with
+  | zero =>
+    intro i hi
+    rw [dbl, Nat.mod_eq_of_lt (by simpa using hi)]
+  | succ t ih =>
+    intro i hi
+    rw [dbl, dblStep, Nat.testBit_or, Nat.testBit_shiftLeft]
+    have hexp : q * 2 ^ (t + 1) = q * 2 ^ t + q * 2 ^ t := by ring
+    by_cases h : i < q * 2 ^ t
+    · rw [ih i h]
+      have : ¬ i ≥ q * 2 ^ t := by omega
+      simp [this]
+    · have h1 : (dbl q x t).testBit i = false :=
+        Nat.testBit_lt_two_pow (lt_of_lt_of_le (dbl_lt hx t) (Nat.pow_le_pow_right (by decide) (by omega)))
+      have h2 : i - q * 2 ^ t < q * 2 ^ t := by omega
+      have h3 : (i - q * 2 ^ t) % q = i % q := by
+        have : i = (i - q * 2 ^ t) + q * 2 ^ t := by omega
+        conv_rhs => rw [this, Nat.add_mul_mod_self_left]
+      rw [h1, ih _ h2, h3]
+      have : i ≥ q * 2 ^ t := by omega
+      simp [this]
+
+/-- The number of doublings that gives at least `L` bits. -/
+def tof (L q : ℕ) : ℕ := Nat.log2 (L / q) + 1
+
+theorem tof_spec {L q : ℕ} (hq : 0 < q) : L < q * 2 ^ tof L q := by
+  have h : L / q < 2 ^ tof L q := Nat.lt_log2_self
+  rw [Nat.div_lt_iff_lt_mul hq] at h
+  rwa [Nat.mul_comm]
+
+/-- The pattern of the prime `q` along the progression of step `M`, at least `L` bits long. -/
+def repMask (k : ℕ) (f : ℕ → ℕ) (M L q : ℕ) : ℕ := dbl q (jpat k f M q) (tof L q)
+
+theorem repMask_testBit (k : ℕ) (f : ℕ → ℕ) (M : ℕ) {L q i : ℕ} (hq : 0 < q) (hi : i < L) :
+    (repMask k f M L q).testBit i = (jpat k f M q).testBit (i % q) :=
+  dbl_testBit (jpat_lt k f M q) _ i (lt_trans hi (tof_spec hq))
+
+/-- The "and" of the patterns of the primes in `G`, cut to `L` bits. -/
+def groupMask (k : ℕ) (f : ℕ → ℕ) (M L : ℕ) : List ℕ → ℕ
+  | [] => (1 <<< L) - 1
+  | q :: G => repMask k f M L q &&& groupMask k f M L G
+
+theorem groupMask_testBit_false (k : ℕ) (f : ℕ → ℕ) (M : ℕ) {L i : ℕ} (hi : i < L) :
+    ∀ G : List ℕ, (∀ q ∈ G, 0 < q) → (groupMask k f M L G).testBit i = false →
+      ∃ q ∈ G, (jpat k f M q).testBit (i % q) = false := by
+  intro G
+  induction G with
+  | nil =>
+    intro _ h
+    rw [groupMask, Nat.one_shiftLeft, Nat.testBit_two_pow_sub_one] at h
+    simp [hi] at h
+  | cons q G ih =>
+    intro hG h
+    rw [groupMask, Nat.testBit_and, Bool.and_eq_false_iff] at h
+    rcases h with h | h
+    · refine ⟨q, List.mem_cons_self, ?_⟩
+      rwa [repMask_testBit k f M (hG q List.mem_cons_self) hi] at h
+    · obtain ⟨q', hq', hbit⟩ := ih (fun q' hq' => hG q' (List.mem_cons_of_mem _ hq')) h
+      exact ⟨q', List.mem_cons_of_mem _ hq', hbit⟩
+
+/-- An inverse of `M` modulo the product `Q` of the distinct primes in `G` (Chinese remainder
+theorem with Fermat inverses).  Nothing is proved about it: its use is checked where it is used. -/
+def invMod (M Q : ℕ) (G : List ℕ) : ℕ :=
+  (G.foldl (fun acc q =>
+    acc + ((M % q) ^ (q - 2) % q) * (Q / q) * (((Q / q) % q) ^ (q - 2) % q)) 0) % Q
+
+/-- A group of primes: the product `Q`, an inverse of `M` modulo `Q`, the pattern with
+`J + Q` bits. -/
+def mkEntry (k : ℕ) (f : ℕ → ℕ) (M J : ℕ) (G : List ℕ) : ℕ × ℕ × ℕ :=
+  (G.prod, invMod M G.prod G, groupMask k f M (J + G.prod) G)
+
+/-- The block of the indices `ρ + M * j`: each group removes the bits of the indices it
+excludes.  The loop stops when no bit is left. -/
+def classFold (M ρ : ℕ) : List (ℕ × ℕ × ℕ) → ℕ → ℕ
+  | [], acc => acc
+  | (Q, inv, rep) :: rest, acc =>
+      bif Nat.beq acc 0 then 0
+      else bif Nat.beq ((M * ((ρ * inv) % Q)) % Q) (ρ % Q)
+        then classFold M ρ rest (acc &&& (rep >>> ((ρ * inv) % Q)))
+        else acc
+
+theorem classFold_testBit (M ρ : ℕ) : ∀ (es : List (ℕ × ℕ × ℕ)) (acc j : ℕ),
+    (classFold M ρ es acc).testBit j = false → acc.testBit j = true →
+    ∃ e ∈ es, (M * ((ρ * e.2.1) % e.1)) % e.1 = ρ % e.1 ∧
+      (e.2.2 >>> ((ρ * e.2.1) % e.1)).testBit j = false := by
+  intro es
+  induction es with
+  | nil =>
+    intro acc j h1 h2
+    rw [classFold] at h1
+    rw [h1] at h2
+    exact absurd h2 (by decide)
+  | cons e es ih =>
+    intro acc j h1 h2
+    obtain ⟨Q, inv, rep⟩ := e
+    rw [classFold] at h1
+    cases hz : Nat.beq acc 0
+    · rw [hz] at h1
+      simp only [cond_false] at h1
+      cases hc : Nat.beq ((M * ((ρ * inv) % Q)) % Q) (ρ % Q)
+      · rw [hc] at h1
+        simp only [cond_false] at h1
+        rw [h1] at h2
+        exact absurd h2 (by decide)
+      · rw [hc] at h1
+        simp only [cond_true] at h1
+        have hc' : (M * ((ρ * inv) % Q)) % Q = ρ % Q := Nat.eq_of_beq_eq_true hc
+        cases hb : (rep >>> ((ρ * inv) % Q)).testBit j
+        · exact ⟨(Q, inv, rep), List.mem_cons_self, hc', hb⟩
+        · have h3 : (acc &&& (rep >>> ((ρ * inv) % Q))).testBit j = true := by
+            rw [Nat.testBit_and, h2, hb]
+            rfl
+          obtain ⟨e', he', hres⟩ := ih _ j h1 h3
+          exact ⟨e', List.mem_cons_of_mem _ he', hres⟩
+    · have : acc = 0 := Nat.eq_of_beq_eq_true hz
+      rw [this, Nat.zero_testBit] at h2
+      exact absurd h2 (by decide)
+
+/-- The bits `s ≤ j < J`. -/
+def initMask (J s : ℕ) : ℕ := ((1 <<< (J - s)) - 1) <<< s
+
+theorem initMask_testBit {J s j : ℕ} (hs : s ≤ j) (hj : j < J) : (initMask J s).testBit j = true := by
+  rw [initMask, Nat.testBit_shiftLeft, Nat.one_shiftLeft, Nat.testBit_two_pow_sub_one]
+  have h1 : j ≥ s := hs
+  have h2 : j - s < J - s := by omega
+  simp [h1, h2]
+
+/-- All indices `ρ + M * j` with `j < J` are excluded, except the indices below `S0`: these
+are the first `(S0 - ρ + (M - 1)) / M` of the class. -/
+def classOK (M J S0 : ℕ) (entries : List (ℕ × ℕ × ℕ)) (ρ : ℕ) : Bool :=
+  Nat.beq (classFold M ρ entries (initMask J ((S0 - ρ + (M - 1)) / M))) 0
+
+/-- The wheel: for a prime `q` and the product `M` of the earlier wheel primes, the classes
+`ρ + M * s` modulo `M * q`. -/
+def mkWheel (k : ℕ) (f : ℕ → ℕ) : List ℕ → ℕ → List (ℕ × ℕ × ℕ)
+  | [], _ => []
+  | q :: rest, M => (q, ipat k f q, M) :: mkWheel k f rest (M * q)
+
+def wheelRec (leaf : ℕ → Bool) : List (ℕ × ℕ × ℕ) → ℕ → Bool
+  | [], ρ => leaf ρ
+  | (q, p, M) :: rest, ρ =>
+      allBelow (fun s => withVal (ρ + M * s) fun ρ' =>
+        !(p.testBit (ρ' % q)) || wheelRec leaf rest ρ') q
+
+theorem wheelRec_sound (k : ℕ) (f : ℕ → ℕ) (leaf : ℕ → Bool) :
+    ∀ (L : List ℕ) (Mc ρ : ℕ), (∀ q ∈ L, 0 < q) →
+      wheelRec leaf (mkWheel k f L Mc) ρ = true → ∀ u : ℕ,
+        (∃ q ∈ L, (ipat k f q).testBit ((ρ + Mc * u) % q) = false) ∨
+          ∃ ρ' u', ρ + Mc * u = ρ' + (Mc * L.prod) * u' ∧ leaf ρ' = true := by
+  intro L
+  induction L with
+  | nil =>
+    intro Mc ρ _ h u
+    rw [mkWheel, wheelRec] at h
+    exact Or.inr ⟨ρ, u, by simp, h⟩
+  | cons q rest ih =>
+    intro Mc ρ hpos h u
+    have hq : 0 < q := hpos q List.mem_cons_self
+    rw [mkWheel, wheelRec] at h
+    have h1 := allBelow_spec h (u % q) (Nat.mod_lt _ hq)
+    rw [withVal_eq, Bool.or_eq_true] at h1
+    have hu : u = q * (u / q) + u % q := (Nat.div_add_mod u q).symm
+    have hidx : ρ + Mc * u = (ρ + Mc * (u % q)) + (Mc * q) * (u / q) := by
+      conv_lhs => rw [hu]
+      ring
+    rcases h1 with h1 | h1
+    · left
+      refine ⟨q, List.mem_cons_self, ?_⟩
+      have hmod : (ρ + Mc * u) % q = (ρ + Mc * (u % q)) % q := by
+        rw [hidx, Nat.mul_assoc, Nat.mul_comm q, ← Nat.mul_assoc, Nat.add_mul_mod_self_right]
+      rw [hmod]
+      simpa using h1
+    · rcases ih (Mc * q) (ρ + Mc * (u % q)) (fun q' hq' => hpos q' (List.mem_cons_of_mem _ hq')) h1
+        (u / q) with ⟨q', hq', hbit⟩ | ⟨ρ', u', heq, hleaf⟩
+      · left
+        exact ⟨q', List.mem_cons_of_mem _ hq', by rw [hidx]; exact hbit⟩
+      · right
+        refine ⟨ρ', u', ?_, hleaf⟩
+        rw [hidx, heq, List.prod_cons]
+        ring
+
+/-- The first wheel primes are tested for every residue `ρ` separately. -/
+def flatKill (pats : List (ℕ × ℕ)) (ρ : ℕ) : Bool := pats.any fun e => !(e.2.testBit (ρ % e.1))
+
+/-- A search: the exponent `k`, the map `f` from indices to `n`, the wheel primes (`flat`,
+then `nested`), the groups of the other primes, the bound `I` for the indices, and the number
+`S0` of first indices that are left out. -/
+structure Cfg where
+  k : ℕ
+  f : ℕ → ℕ
+  flat : List ℕ
+  nested : List ℕ
+  groups : List (List ℕ)
+  I : ℕ
+  S0 : ℕ
+
+def Cfg.Md (c : Cfg) : ℕ := c.flat.prod
+def Cfg.M (c : Cfg) : ℕ := c.Md * c.nested.prod
+def Cfg.J (c : Cfg) : ℕ := c.I / c.M + 1
+def Cfg.entries (c : Cfg) : List (ℕ × ℕ × ℕ) := c.groups.map (mkEntry c.k c.f c.M c.J)
+def Cfg.flatPats (c : Cfg) : List (ℕ × ℕ) := c.flat.map fun q => (q, ipat c.k c.f q)
+def Cfg.wheel (c : Cfg) : List (ℕ × ℕ × ℕ) := mkWheel c.k c.f c.nested c.Md
+def Cfg.leaf (c : Cfg) (ρ : ℕ) : Bool := classOK c.M c.J c.S0 c.entries ρ
+def Cfg.top (c : Cfg) (ρ : ℕ) : Bool := flatKill c.flatPats ρ || wheelRec c.leaf c.wheel ρ
+def Cfg.seg (c : Cfg) (lo len : ℕ) : Bool := allBelow (fun x => c.top (lo + x)) len
+def Cfg.primes (c : Cfg) : List ℕ := c.flat ++ c.nested ++ c.groups.flatten
+
+/-- The side condition that the kernel checks once: every prime is `≡ 1 (mod k)`. -/
+def Cfg.side (c : Cfg) : Bool :=
+  c.primes.all (fun q => (q - 1) % c.k == 0)
+
+theorem Cfg.mod_of_side {c : Cfg} (h : c.side = true) : ∀ q ∈ c.primes, (q - 1) % c.k = 0 := by
+  rw [Cfg.side, List.all_eq_true] at h
+  exact fun q hq => by simpa using h q hq
+
+/-- A zero bit of the pattern of `q` at the index `i` excludes `f i`. -/
+theorem not_pow_of_ipat {k : ℕ} {f : ℕ → ℕ} {q i : ℕ} (hq : q.Prime) (hk : (q - 1) % k = 0)
+    (hpar : (f i * ((q - 1) / k)) % 2 = 0)
+    (hf : ∀ x y : ℕ, x % q = y % q → f x % q = f y % q)
+    (hbit : (ipat k f q).testBit (i % q) = false) (a : ℕ) : numDerangements (f i) ≠ a ^ k := by
+  have hlt : i % q < q := Nat.mod_lt _ hq.pos
+  rw [ipat_testBit k f hlt, survPat_testBit] at hbit
+  have hfi : f (i % q) % q = f i % q := hf _ _ (Nat.mod_mod _ _)
+  rw [hfi] at hbit
+  have hlt2 : f i % q < q := Nat.mod_lt _ hq.pos
+  have hex : exclRes k q (sres q (f i % q)) = true := by
+    simpa [hlt2] using hbit
+  apply not_pow_of_excl hq
+  rw [excl, hex]
+  simp [hk, hpar]
+
+/-- **Soundness of the sieve.**  If the kernel has evaluated `c.top ρ` to `true` for all
+`ρ < c.Md`, then `D(f i)` is not a `k`-th power for `S0 ≤ i < I`. -/
+theorem Cfg.sound (c : Cfg) (hprime : ∀ q ∈ c.primes, q.Prime)
+    (hk' : ∀ q ∈ c.primes, (q - 1) % c.k = 0)
+    (hpar : ∀ q ∈ c.primes, ∀ i, (c.f i * ((q - 1) / c.k)) % 2 = 0)
+    (hf : ∀ q x y : ℕ, x % q = y % q → c.f x % q = c.f y % q)
+    (hrun : ∀ ρ, ρ < c.Md → c.top ρ = true)
+    {i : ℕ} (hS0 : c.S0 ≤ i) (hi : i < c.I) (a : ℕ) : numDerangements (c.f i) ≠ a ^ c.k := by
+  have hflat : ∀ q ∈ c.flat, q ∈ c.primes := fun q hq => by
+    rw [Cfg.primes]; simp [hq]
+  have hnest : ∀ q ∈ c.nested, q ∈ c.primes := fun q hq => by
+    rw [Cfg.primes]; simp [hq]
+  have hgrp : ∀ G ∈ c.groups, ∀ q ∈ G, q ∈ c.primes := fun G hG q hq => by
+    rw [Cfg.primes]
+    simp only [List.mem_append, List.mem_flatten]
+    exact Or.inr ⟨G, hG, hq⟩
+  -- a zero bit at the index `i` finishes the proof
+  have kill : ∀ q ∈ c.primes, (ipat c.k c.f q).testBit (i % q) = false →
+      numDerangements (c.f i) ≠ a ^ c.k := fun q hq hbit =>
+    not_pow_of_ipat (hprime q hq) (hk' q hq) (hpar q hq i) (hf q) hbit a
+  have hMd : 0 < c.Md := by
+    rw [Cfg.Md]
+    exact List.prod_pos fun q hq => (hprime q (hflat q hq)).pos
+  have hNp : 0 < c.nested.prod := List.prod_pos fun q hq => (hprime q (hnest q hq)).pos
+  have hM : 0 < c.M := Nat.mul_pos hMd hNp
+  have htop := hrun (i % c.Md) (Nat.mod_lt _ hMd)
+  rw [Cfg.top, Bool.or_eq_true] at htop
+  rcases htop with hflatk | hw
+  · -- one of the first wheel primes
+    rw [flatKill, List.any_eq_true] at hflatk
+    obtain ⟨e, he, hbit⟩ := hflatk
+    rw [Cfg.flatPats, List.mem_map] at he
+    obtain ⟨q, hq, rfl⟩ := he
+    have hdvd : q ∣ c.Md := List.dvd_prod hq
+    have hmod : (i % c.Md) % q = i % q := Nat.mod_mod_of_dvd i hdvd
+    simp only [hmod] at hbit
+    exact kill q (hflat q hq) (by simpa using hbit)
+  · have hw' := wheelRec_sound c.k c.f c.leaf c.nested c.Md (i % c.Md)
+      (fun q hq => (hprime q (hnest q hq)).pos) hw (i / c.Md)
+    have hi' : i % c.Md + c.Md * (i / c.Md) = i := Nat.mod_add_div i c.Md
+    rw [hi'] at hw'
+    rcases hw' with ⟨q, hq, hbit⟩ | ⟨ρ, u, heq, hleaf⟩
+    · exact kill q (hnest q hq) hbit
+    · -- the block of the class `ρ`
+      have heq' : i = ρ + c.M * u := heq
+      rw [Cfg.leaf, classOK] at hleaf
+      have hzero := Nat.eq_of_beq_eq_true hleaf
+      have hu : u < c.J := by
+        rw [Cfg.J]
+        have h1 : c.M * u ≤ i := by omega
+        have h2 : u ≤ i / c.M := (Nat.le_div_iff_mul_le hM).mpr (by rwa [Nat.mul_comm] at h1)
+        have h3 : i / c.M ≤ c.I / c.M := Nat.div_le_div_right (by omega)
+        omega
+      have hinit : (initMask c.J ((c.S0 - ρ + (c.M - 1)) / c.M)).testBit u = true := by
+        apply initMask_testBit _ hu
+        have h1 : c.S0 - ρ + (c.M - 1) < c.M * (u + 1) := by
+          rw [Nat.mul_succ]
+          omega
+        exact Nat.lt_succ_iff.mp ((Nat.div_lt_iff_lt_mul hM).mpr (by rwa [Nat.mul_comm] at h1))
+      obtain ⟨e, he, hchk, hbit⟩ := classFold_testBit c.M ρ c.entries _ u
+        (by rw [hzero]; exact Nat.zero_testBit u) hinit
+      rw [Cfg.entries, List.mem_map] at he
+      obtain ⟨G, hG, rfl⟩ := he
+      simp only [mkEntry] at hchk hbit
+      have hGpos : ∀ q ∈ G, 0 < q := fun q hq => (hprime q (hgrp G hG q hq)).pos
+      have hQ : 0 < G.prod := List.prod_pos hGpos
+      set t0 := (ρ * invMod c.M G.prod G) % G.prod with ht0
+      have ht0lt : t0 < G.prod := Nat.mod_lt _ hQ
+      rw [Nat.testBit_shiftRight] at hbit
+      obtain ⟨q, hq, hjbit⟩ := groupMask_testBit_false c.k c.f c.M (by omega : t0 + u < c.J + G.prod)
+        G hGpos hbit
+      have hqpos : 0 < q := hGpos q hq
+      rw [jpat_testBit c.k c.f c.M (Nat.mod_lt _ hqpos)] at hjbit
+      -- the index `M * ((t0 + u) % q)` is congruent to `i` modulo `q`
+      have hdvd : q ∣ G.prod := List.dvd_prod hq
+      have hchk' : (c.M * t0) % q = ρ % q := by
+        have := congrArg (· % q) hchk
+        simpa [Nat.mod_mod_of_dvd _ hdvd] using this
+      have hcong : (c.M * ((t0 + u) % q)) % q = i % q := by
+        rw [heq', Nat.mul_mod, Nat.mod_mod, ← Nat.mul_mod, Nat.mul_add, Nat.add_mod, hchk',
+          ← Nat.add_mod]
+      rw [hcong] at hjbit
+      exact kill q (hgrp G hG q hq) hjbit
+
+/-! ### Joining the segments of a run -/
+
+theorem Cfg.seg_first {c : Cfg} {len : ℕ} (h : c.seg 0 len = true) :
+    ∀ ρ, ρ < len → c.top ρ = true := by
+  intro ρ hρ
+  have h1 := allBelow_spec h ρ hρ
+  simpa using h1
+
+theorem Cfg.seg_step {c : Cfg} {lo len : ℕ} (hprev : ∀ ρ, ρ < lo → c.top ρ = true)
+    (h : c.seg lo len = true) : ∀ ρ, ρ < lo + len → c.top ρ = true := by
+  intro ρ hρ
+  by_cases hlt : ρ < lo
+  · exact hprev ρ hlt
+  · have h1 := allBelow_spec h (ρ - lo) (by omega)
+    have e : lo + (ρ - lo) = ρ := by omega
+    simpa [e] using h1
+
+/-! ### Side conditions that do not depend on the search -/
+
+theorem par_of_even {n m : ℕ} (h : n % 2 = 0) : (n * m) % 2 = 0 := by
+  rw [Nat.mul_mod, h]
+  simp
+
+/-- For an odd `k > 1` and a prime `q ≡ 1 (mod k)` the quotient `(q - 1) / k` is even. -/
+theorem even_quot {k q : ℕ} (hk : k % 2 = 1) (hk1 : 1 < k) (hq : q.Prime)
+    (hmod : (q - 1) % k = 0) : ((q - 1) / k) % 2 = 0 := by
+  obtain ⟨m, hm⟩ := Nat.dvd_of_mod_eq_zero hmod
+  have hq2 : q ≠ 2 := by
+    rintro rfl
+    have h1 : k ∣ 1 := Nat.dvd_of_mod_eq_zero hmod
+    have h2 := Nat.le_of_dvd (by norm_num) h1
+    omega
+  have hqodd : q % 2 = 1 := by
+    rcases hq.eq_two_or_odd with h | h
+    · exact absurd h hq2
+    · exact h
+  have hq1 := hq.two_le
+  have hkm : (k * m) % 2 = 0 := by rw [← hm]; omega
+  rw [hm, Nat.mul_div_cancel_left m (by omega : 0 < k)]
+  rw [Nat.mul_mod, hk] at hkm
+  omega
+
+theorem par_of_odd_exponent {k q n : ℕ} (hk : k % 2 = 1) (hk1 : 1 < k) (hq : q.Prime)
+    (hmod : (q - 1) % k = 0) : (n * ((q - 1) / k)) % 2 = 0 := by
+  rw [Nat.mul_mod, even_quot hk hk1 hq hmod]
+  simp
+
+/-! ### The families `n = 3 ^ r * 11 ^ s * b ^ k + 1` for one odd exponent `k`
+
+One search for each pair `(r, s)` with `r, s < k`; all of them use the same primes.  The index
+is `b`.  Left out are `b = 0` (`n = 1`) and, for `r = s = 0`, `b = 1` (`n = 2`). -/
+
+def famCfg (k : ℕ) (flat : List ℕ) (groups : List (List ℕ)) (I r s : ℕ) : Cfg where
+  k := k
+  f := fun b => 3 ^ r * 11 ^ s * b ^ k + 1
+  flat := flat
+  nested := []
+  groups := groups
+  I := I
+  S0 := if r = 0 ∧ s = 0 then 2 else 1
+
+/-- The searches for all `r, s < k`. -/
+def famAll (k : ℕ) (flat : List ℕ) (groups : List (List ℕ)) (I : ℕ) : Bool :=
+  allBelow (fun r => allBelow (fun s => (famCfg k flat groups I r s).seg 0 flat.prod) k) k
+
+theorem famAll_sound {k I X : ℕ} {flat : List ℕ} {groups : List (List ℕ)} (hk : k % 2 = 1)
+    (hk1 : 1 < k) (hprime : ∀ q ∈ flat ++ groups.flatten, q.Prime)
+    (hmod : ∀ q ∈ flat ++ groups.flatten, (q - 1) % k = 0)
+    (hI : X < I ^ k) (h : famAll k flat groups I = true) {r s b a : ℕ} (hr : r < k) (hs : s < k)
+    (hX : 3 ^ r * 11 ^ s * b ^ k + 1 ≤ X)
+    (hD : numDerangements (3 ^ r * 11 ^ s * b ^ k + 1) = a ^ k) :
+    3 ^ r * 11 ^ s * b ^ k + 1 ≤ 4 := by
+  have hmem : ∀ q, q ∈ (famCfg k flat groups I r s).primes → q ∈ flat ++ groups.flatten := by
+    intro q hq
+    simpa [Cfg.primes, famCfg] using hq
+  have hb : b < I := by
+    by_contra hb
+    have h1 : I ^ k ≤ b ^ k := Nat.pow_le_pow_left (by omega) k
+    have h2 : b ^ k ≤ 3 ^ r * 11 ^ s * b ^ k := Nat.le_mul_of_pos_left _ (by positivity)
+    omega
+  have hrun : ∀ ρ, ρ < (famCfg k flat groups I r s).Md →
+      (famCfg k flat groups I r s).top ρ = true :=
+    Cfg.seg_first (allBelow_spec (allBelow_spec h r hr) s hs)
+  by_contra hgt
+  have hb0 : b ≠ 0 := by
+    rintro rfl
+    apply hgt
+    rw [zero_pow (by omega), Nat.mul_zero]
+    norm_num
+  have hS0 : (famCfg k flat groups I r s).S0 ≤ b := by
+    show (if r = 0 ∧ s = 0 then 2 else 1) ≤ b
+    split_ifs with h00
+    · obtain ⟨rfl, rfl⟩ := h00
+      have hb1 : b ≠ 1 := by
+        rintro rfl
+        apply hgt
+        norm_num
+      omega
+    · omega
+  exact Cfg.sound (famCfg k flat groups I r s) (fun q hq => hprime q (hmem q hq))
+    (fun q hq => hmod q (hmem q hq))
+    (fun q hq i => par_of_odd_exponent hk hk1 (hprime q (hmem q hq)) (hmod q (hmem q hq)))
+    (fun q x y hxy => Nat.ModEq.add_right 1 (Nat.ModEq.mul_left _ (Nat.ModEq.pow k hxy)))
+    hrun hS0 hb a hD

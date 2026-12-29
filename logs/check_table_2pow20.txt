@@ -1,0 +1,10 @@
+start 2026-12-27T01:54:33Z
+p = 3 divides 1! + ... + (p-1)!
+p = 11 divides 1! + ... + (p-1)!
+N = 1048576: 82025 primes tested, 2 with residue 0
+
+real	0m36.003s
+user	3m8.049s
+sys	0m0.056s
+exit 0
+end 2026-12-27T01:55:09Z
