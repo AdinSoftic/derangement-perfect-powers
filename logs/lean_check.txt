@@ -1,0 +1,37 @@
+file sha256 4ef578ca0b1d4ab0085ba48aa487578b479bb58f03c41b0d85f7ba0745835cc7
+26 `#print axioms` commands in the file
+Lean (version 4.33.1, aarch64-unknown-linux-gnu, commit 819816b2e0a3bf405af45ae5c7af2491d8f5bee6, Release)
+'DerangementPowers.dvd_cofactor_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
+'DerangementPowers.padicValNat_numDerangements' depends on axioms: [propext, Classical.choice, Quot.sound]
+'DerangementPowers.dvd_padicValNat_of_eq_pow' depends on axioms: [propext, Classical.choice, Quot.sound]
+'DerangementPowers.eq_pow_dichotomy' depends on axioms: [propext, Classical.choice, Quot.sound]
+'DerangementPowers.large_exponent' depends on axioms: [propext, Classical.choice, Quot.sound]
+'DerangementPowers.square_shape' depends on axioms: [propext, Classical.choice, Quot.sound]
+'DerangementPowers.small_range' depends on axioms: [propext, Classical.choice, Quot.sound]
+'DerangementPowers.Cfg.sound' depends on axioms: [propext, Classical.choice, Quot.sound]
+'DerangementPowers.squareSearch_lean' depends on axioms: [propext, Classical.choice, Quot.sound]
+'DerangementPowers.oddSearch_lean' depends on axioms: [propext, Classical.choice, Quot.sound]
+'DerangementPowers.not_sq_le_two_pow_forty' depends on axioms: [propext, Classical.choice, Quot.sound]
+'DerangementPowers.not_prime_pow_le_two_pow_forty' depends on axioms: [propext, Classical.choice, Quot.sound]
+'DerangementPowers.tableUpTo_two_pow_twenty' depends on axioms: [propext, Classical.choice, Quot.sound]
+'DerangementPowers.perfect_power_requires_large_prime_of_table' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'DerangementPowers.not_perfect_power_of_table' depends on axioms: [propext, Classical.choice, Quot.sound]
+'DerangementPowers.not_perfect_power_le_two_pow_twenty' depends on axioms: [propext, Classical.choice, Quot.sound]
+'DerangementPowers.eq_four_of_perfect_power_le_two_pow_twenty' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'DerangementPowers.not_perfect_power_le_two_pow_forty' depends on axioms: [propext, Classical.choice, Quot.sound]
+'DerangementPowers.eq_four_of_perfect_power' depends on axioms: [propext, Classical.choice, Quot.sound]
+'DerangementPowers.perfect_power_requires_new_prime' depends on axioms: [propext, Classical.choice, Quot.sound]
+'DerangementPowers.perfect_power_requires_prime_above_two_pow_forty' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'DerangementPowers.not_pow_of_small_prime_factor' depends on axioms: [propext, Classical.choice, Quot.sound]
+'DerangementPowers.perfect_power_requires_large_prime' depends on axioms: [propext, Classical.choice, Quot.sound]
+'DerangementPowers.main_statement' depends on axioms: [propext, Classical.choice, Quot.sound]
+'DerangementPowers.square_requires_large_prime' depends on axioms: [propext, Classical.choice, Quot.sound]
+'DerangementPowers.tableUpTo_sixty' depends on axioms: [propext, Classical.choice, Quot.sound]
+Lean ran 278 seconds, exit code 0
+PASS: the file has the expected form; Lean printed nothing besides 26 axiom reports, one for each command and in their order, the 6 theorems of the README among them; no axiom other than Classical.choice, Quot.sound, propext

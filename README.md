@@ -347,12 +347,18 @@ with exit code 0 and prints nothing besides one axiom report for each of these c
 in this file), in their order and with no other axiom. `python3 lean_check.py selftest`
 tests these decisions on 40 prepared inputs, most of them damaged; it needs no Lean. The
 script does not compare the Lean statements with this text; that comparison is the reader's.
+
+On 29 December 2026 the first two commands were run in a fresh clone of the first commit of
+this repository (`a3cc836`): PASS, Lean ran 278 seconds, peak resident memory 11,974,880 kB
+measured with `/usr/bin/time -v`. The output is `logs/lean_check.txt`; its first line is the
+SHA-256 of the Lean file that was checked.
+
 Times are for an ARM machine with 10 Cortex-X925 and 10 Cortex-A725 cores, gcc 13.3, Python
 3.12.
 
-The files in `logs/` are from runs of 26 and 27 December 2026. Their lines `start`, `real`,
-`user`, `sys`, `exit` and `end` come from the shell commands that started and timed those
-runs, not from the programs. `run_all.sh` writes four of the files again, without such
+The other files in `logs/` are from runs of 26 and 27 December 2026. Their lines `start`,
+`real`, `user`, `sys`, `exit` and `end` come from the shell commands that started and timed
+those runs, not from the programs. `run_all.sh` writes four of them again, without such
 lines: `check_table_2pow20.txt`, `run_odd_1e28_full.txt`, `run_k2_1e28.txt` and
 `run_pure_1e28.txt`.
 
